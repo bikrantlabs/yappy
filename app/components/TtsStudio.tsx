@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import type { SubmitEvent } from "react";
 
 interface Voice {
   id: string;
@@ -87,7 +87,7 @@ export default function TtsStudio() {
     };
   }, []);
 
-  async function handleUpload(event: FormEvent<HTMLFormElement>) {
+  async function handleUpload(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setNotice("");
@@ -120,7 +120,7 @@ export default function TtsStudio() {
     }
   }
 
-  async function handleGenerate(event: FormEvent<HTMLFormElement>) {
+  async function handleGenerate(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setNotice("");
