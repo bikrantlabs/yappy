@@ -1,36 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Yappy
 
-## Getting Started
+A small local web UI for the Pocket TTS executable bundled at `bin/pocket-tts`.
 
-First, run the development server:
+## Requirements
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- macOS on Apple Silicon (the included executable is an arm64 macOS binary)
+- Node.js 24 or newer
+- pnpm
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Run locally
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Install dependencies with `pnpm install`.
+2. Start the app with `pnpm dev`.
+3. Open [http://localhost:3000](http://localhost:3000).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The first voice export or generation may take longer while Pocket TTS prepares its model files. The app calls the bundled binary directly. To use a different compatible Pocket TTS executable, set the server-side `POCKET_TTS_BIN` environment variable to its absolute path before starting Next.js.
 
-## Learn More
+## Local files
 
-To learn more about Next.js, take a look at the following resources:
+All app-managed files are stored outside this repository in `~/.yappy/`:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `yappy.sqlite` — voice and generation history
+- `voices/<id>/source.wav` or `source.mp3` — uploaded reference audio
+- `voices/<id>/voice.safetensors` — reusable Pocket TTS voice state
+- `outputs/<id>.wav` — generated audio
+- `logs/yappy.log` — structured application log, rotated daily or at 10 MB, retaining up to five rotated files
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The web app is intended for local use only. Voice samples should only be used with the speaker's explicit, lawful consent.
 
-## Deploy on Vercel
+## Development checks
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `pnpm test`
+- `pnpm lint`
+- `pnpm exec tsc --noEmit`
+- `pnpm build`
