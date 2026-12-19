@@ -10,9 +10,9 @@
 |---|------|--------|-------|
 | 1 | Next static export | PASS | `pnpm build` emits `out/` (4.9 MB) with routes `/` and `/_not-found`. `output: "export"` required removing `cacheComponents`, `partialPrefetching`, and `app/api/*`. `next/font/google` fetched fonts at build time. |
 | 2 | Audio via asset protocol | PASS | Real `~/.yappy/outputs/a021a36f-….wav` through `convertFileSrc`: `duration=54.680`, `seekable=0.000-54.680`, seek to `27.340` worked, play started, pause at `27.569`. No custom protocol needed. |
-| 3 | Native file dialog | PENDING | Dialog opens; awaiting a selected file to confirm path → `probe_voice_file`. |
+| 3 | Native file dialog | PENDING | Dialog opens; awaiting a selected file to confirm path → `probe_voice_file`. Rust `probe_voice_file` itself verified via `invoke` on a real WAV (`2,624,684` bytes → `audio/wav`). |
 | 4 | Existing DB | PASS | `rusqlite` 0.44 (bundled) opened the existing node:sqlite/WAL DB read-only and returned voices/presets/generations. Rust unit test passes with the same schema. |
-| 5 | Packaged app | PENDING | Build running. |
+| 5 | Packaged app | PASS | `pnpm tauri build` produced `Yappy.app` (34.88 MiB) and `Yappy_0.1.0_aarch64.dmg` (15.31 MiB) with `pocket-tts` bundled at `Contents/Resources/bin/pocket-tts`. Launching the packaged binary loaded the static UI, read the DB, and passed the same audio probe (`duration=54.680`, `seekable=0.000-54.680`, seek to `27.340`, play/pause) under the production CSP. |
 
 ## Webview Findings
 
@@ -29,4 +29,11 @@
 - Keep `~/.yappy` as the data directory.
 - Static export works; no Node runtime needed at runtime.
 - Tauri asset protocol is sufficient for audio playback and seeking — no custom `yappy-audio://` protocol required.
-- Next Phase: proceed to Phase 1 (Rust core), then Phase 2/3, using clipboard-manager and native save dialog for the two webview gaps.
+- Production CSP (`default-src 'self'; media-src 'self' asset: http://asset.localhost blob:; connect-src ipc: http://ipc.localhost`) does not block asset-protocol audio.
+- Packaged app is fully functional for read/list/play; next Phase: Phase 1 (Rust core), then Phase 2/3, using clipboard-manager and native save dialog for the two webview gaps.
+
+## Spike Artifacts
+
+- Dev probe output: audio duration/seek/play and `probe_voice_file` logs via `println!("[spike] …")`.
+- Build outputs: `src-tauri/target/release/bundle/macos/Yappy.app`, `src-tauri/target/release/bundle/dmg/Yappy_0.1.0_aarch64.dmg`.
+- Dev-only probe components (`SpikeAudioProbe.tsx`, `SpikePanel.tsx`) gate on `NEXT_PUBLIC_YAPPY_SPIKE=1`; remove or replace in Phase 3.
