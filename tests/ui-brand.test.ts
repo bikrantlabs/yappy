@@ -43,15 +43,31 @@ describe("Yappy lightweight brand contract", () => {
     expect(generator).toContain("Fetch audio");
   });
 
-  it("removes the old cobalt palette from the re-themed studio chrome", async () => {
+  it("removes the old cobalt palette from the re-themed studio UI", async () => {
     const files = [
       "TtsStudio.tsx",
       "studio/StudioHeader.tsx",
       "studio/GeneratorPanel.tsx",
+      "studio/VoiceLibrary.tsx",
+      "studio/GenerationHistory.tsx",
+      "studio/AddVoiceDialog.tsx",
+      "studio/StudioFeedback.tsx",
       "studio/ThemeToggle.tsx",
     ];
     for (const file of files) {
       expect(await source(file)).not.toMatch(/#1f4fe0|#5b86ff/);
     }
+  });
+
+  it("themes the kennel library, dialog, history, and feedback", async () => {
+    const library = await source("studio/VoiceLibrary.tsx");
+    const dialog = await source("studio/AddVoiceDialog.tsx");
+    const history = await source("studio/GenerationHistory.tsx");
+    const feedback = await source("studio/StudioFeedback.tsx");
+    expect(library).toContain("HeartTag");
+    expect(dialog).toContain("Add a voice to the kennel");
+    expect(history).toContain("curl up here");
+    expect(history).toContain("DogBedIllustration");
+    expect(feedback).toContain("Good pup!");
   });
 });

@@ -3,6 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { SubmitEvent } from "react";
 import { useState } from "react";
 import { AddVoiceDialog } from "./AddVoiceDialog";
+import { HeartTag, PawPrint } from "./PetDecor";
 import type { PresetVoice, Voice } from "./types";
 
 interface VoiceLibraryProps {
@@ -36,13 +37,20 @@ export function VoiceLibrary({
   const voiceCount = voices.length + presets.length;
   const visibleVoices = voices.filter((voice) => voice.name.toLowerCase().includes(query.toLowerCase()));
   const visiblePresets = presets.filter((voice) => voice.name.toLowerCase().includes(query.toLowerCase()));
+  const rowClass = (selected: boolean) =>
+    `grid h-13 w-full grid-cols-[38px_1fr_18px] items-center gap-3 rounded-[14px] border-2 px-3 text-left transition-colors ${
+      selected
+        ? "border-primary bg-secondary shadow-[2px_2px_0_0_var(--sticker-shadow)]"
+        : "border-transparent hover:border-border hover:bg-background"
+    }`;
 
   return (
-    <aside className="pt-7 lg:pl-8" aria-labelledby="voices-heading">
+    <aside className="rounded-[24px] border-2 border-border bg-card p-5 shadow-[0_8px_0_0_var(--sticker-shadow)] lg:sticky lg:top-6" aria-labelledby="voices-heading">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h2 id="voices-heading" className="m-0 text-[22px] font-semibold tracking-[-0.015em]">Voice library</h2>
-          <span className="min-w-6.5 rounded-[8px] border border-[#e3ded2] px-2 py-0.5 text-center font-mono text-[12px] text-[#7b776c] dark:border-[#2d2b26] dark:text-[#8e897d]">{voiceCount}</span>
+        <div className="flex min-w-0 items-center gap-2">
+          <PawPrint size={18} className="text-primary" />
+          <h2 id="voices-heading" className="m-0 truncate text-[22px] font-bold tracking-[-0.015em]">Voice library</h2>
+          <span className="min-w-7 rounded-[10px] border-2 border-border bg-secondary px-2 py-0.5 text-center font-mono text-[12px] font-semibold text-muted-foreground">{voiceCount}</span>
         </div>
         <AddVoiceDialog
           voiceName={voiceName}
@@ -55,9 +63,9 @@ export function VoiceLibrary({
       </div>
 
       <label className="relative mt-3.5 block">
-        <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7b776c] dark:text-[#8e897d]" size={15} weight="regular" />
+        <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15} weight="regular" />
         <input
-          className="h-10 w-full rounded-[10px] border border-[#e3ded2] bg-[#faf8f4] px-3 pl-8 text-[14px] outline-none transition-colors focus:border-[#1f4fe0] dark:border-white/10 dark:bg-[#10110f] dark:focus:border-[#5b86ff]"
+          className="h-11 w-full rounded-[14px] border-2 border-border bg-background px-3 pl-9 text-[14px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}
           placeholder="Search voices"
@@ -66,42 +74,48 @@ export function VoiceLibrary({
       </label>
 
       {isLoading ? (
-        <div className="mt-3 grid h-73 gap-1.5" aria-label="Loading voices">
-          <Skeleton className="h-12 rounded-[12px] bg-[#e3ded2] dark:bg-white/5" />
-          <Skeleton className="h-12 rounded-[12px] bg-[#e3ded2] dark:bg-white/5" />
-          <Skeleton className="h-12 rounded-[12px] bg-[#e3ded2] dark:bg-white/5" />
+        <div className="mt-3 grid h-73 gap-2" aria-label="Loading voices">
+          <Skeleton className="h-12 rounded-[14px] bg-secondary" />
+          <Skeleton className="h-12 rounded-[14px] bg-secondary" />
+          <Skeleton className="h-12 rounded-[14px] bg-secondary" />
         </div>
       ) : null}
 
       {!isLoading ? (
-        <div className="voice-scrollbar mt-3 grid h-73 content-start gap-1.5 overflow-y-auto pr-2 lg:h-120">
-          {visibleVoices.map((voice) => (
-            <button
-              type="button"
-              key={voice.id}
-              className={`grid h-12 w-full grid-cols-[38px_1fr_16px] items-center gap-3 rounded-[12px] border px-3 text-left transition-colors ${voice.id === selectedVoiceId ? "border-[#1f4fe0] bg-[#faf8f4] dark:border-[#5b86ff] dark:bg-[#1a1a18]" : "border-transparent hover:bg-[#faf8f4] dark:hover:bg-[#151513]"}`}
-              onClick={() => onSelectedVoiceChange(voice.id)}
-              aria-pressed={voice.id === selectedVoiceId}
-            >
-              <span className="grid size-9.5 place-items-center rounded-[10px] bg-[#f1ede4] text-[#1b1a17] dark:bg-[#22211d] dark:text-[#f1eee7]"><Microphone size={18} weight="regular" /></span>
-              <span className="min-w-0"><strong className="block truncate text-[15px] font-semibold">{voice.name}</strong><small className="block text-[13px] text-[#7b776c] dark:text-[#8e897d]">Uploaded</small></span>
-              <span className={`size-4 rounded-full border ${voice.id === selectedVoiceId ? "border-[#1f4fe0] dark:border-[#5b86ff]" : "border-[#e3ded2] dark:border-[#2d2b26]"}`}><span className={`block size-2.5 rounded-full m-[1.5px] ${voice.id === selectedVoiceId ? "bg-[#1f4fe0] dark:bg-[#5b86ff]" : ""}`} /></span>
-            </button>
-          ))}
-          {visiblePresets.map((voice) => (
-            <button
-              type="button"
-              key={voice.id}
-              className={`grid h-12 w-full grid-cols-[38px_1fr_16px] items-center gap-3 rounded-[12px] border px-3 text-left transition-colors ${voice.id === selectedVoiceId ? "border-[#1f4fe0] bg-[#faf8f4] dark:border-[#5b86ff] dark:bg-[#1a1a18]" : "border-transparent hover:bg-[#faf8f4] dark:hover:bg-[#151513]"}`}
-              onClick={() => onSelectedVoiceChange(voice.id)}
-              aria-pressed={voice.id === selectedVoiceId}
-            >
-              <span className="grid size-9.5 place-items-center rounded-[10px] bg-[#e5ebfc] text-[#1f4fe0] dark:bg-[#1c2540] dark:text-[#5b86ff]"><Waveform size={18} weight="regular" /></span>
-              <span className="min-w-0"><strong className="block truncate text-[15px] font-semibold">{voice.name}</strong><small className="block text-[13px] text-[#7b776c] dark:text-[#8e897d]">Preset</small></span>
-              <span className={`size-4 rounded-full border ${voice.id === selectedVoiceId ? "border-[#1f4fe0] dark:border-[#5b86ff]" : "border-[#e3ded2] dark:border-[#2d2b26]"}`}><span className={`block size-2.5 rounded-full m-[1.5px] ${voice.id === selectedVoiceId ? "bg-[#1f4fe0] dark:bg-[#5b86ff]" : ""}`} /></span>
-            </button>
-          ))}
-          {visibleVoices.length + visiblePresets.length === 0 ? <p className="px-3 py-4 text-[14px] text-[#7b776c] dark:text-[#8e897d]">No voices match &quot;{query}&quot;</p> : null}
+        <div className="voice-scrollbar mt-3 grid h-73 content-start gap-2 overflow-y-auto pr-2 lg:h-120">
+          {visibleVoices.map((voice) => {
+            const selected = voice.id === selectedVoiceId;
+            return (
+              <button
+                type="button"
+                key={voice.id}
+                className={rowClass(selected)}
+                onClick={() => onSelectedVoiceChange(voice.id)}
+                aria-pressed={selected}
+              >
+                <span className="grid size-9.5 place-items-center rounded-[12px] border border-border bg-peach text-foreground"><Microphone size={18} weight="regular" /></span>
+                <span className="min-w-0"><strong className="block truncate text-[15px] font-bold text-foreground">{voice.name}</strong><small className="block text-[12px] font-medium text-muted-foreground">Uploaded</small></span>
+                <HeartTag size={16} className={selected ? "text-coral" : "text-border"} />
+              </button>
+            );
+          })}
+          {visiblePresets.map((voice) => {
+            const selected = voice.id === selectedVoiceId;
+            return (
+              <button
+                type="button"
+                key={voice.id}
+                className={rowClass(selected)}
+                onClick={() => onSelectedVoiceChange(voice.id)}
+                aria-pressed={selected}
+              >
+                <span className="grid size-9.5 place-items-center rounded-[12px] border border-primary/20 bg-teal-soft text-teal"><Waveform size={18} weight="regular" /></span>
+                <span className="min-w-0"><strong className="block truncate text-[15px] font-bold text-foreground">{voice.name}</strong><small className="block text-[12px] font-medium text-muted-foreground">Preset</small></span>
+                <HeartTag size={16} className={selected ? "text-coral" : "text-border"} />
+              </button>
+            );
+          })}
+          {visibleVoices.length + visiblePresets.length === 0 ? <p className="px-3 py-4 text-[14px] text-muted-foreground">No voices match &ldquo;{query}&rdquo;</p> : null}
         </div>
       ) : null}
     </aside>
