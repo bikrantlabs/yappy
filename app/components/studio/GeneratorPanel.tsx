@@ -67,7 +67,7 @@ export function GeneratorPanel({
         <div className="overflow-hidden rounded-[18px] border-2 border-border bg-background transition-[border-color,box-shadow] focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
           <Textarea
             id="speech-text"
-            className="min-h-47.5 resize-y rounded-none border-0 bg-transparent px-4 py-4 text-[18px] leading-[1.6] text-foreground shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0 dark:bg-transparent"
+            className="max-h-80 min-h-47.5 resize-y overflow-y-auto rounded-none border-0 bg-transparent px-4 py-4 text-[18px] leading-[1.6] text-foreground shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0 dark:bg-transparent"
             value={text}
             onChange={(event) => onTextChange(event.currentTarget.value)}
             maxLength={50_000}
