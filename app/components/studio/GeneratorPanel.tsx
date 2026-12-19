@@ -37,7 +37,7 @@ export function GeneratorPanel({
       : "Woof! What should I say?";
 
   return (
-    <section className="rounded-[24px] border-2 border-border bg-card p-5 shadow-[0_8px_0_0_var(--sticker-shadow)] sm:p-6" aria-labelledby="generate-heading">
+    <section className="rounded-3xl border-2 border-border bg-card px-5 py-4 shadow-[0_8px_0_0_var(--sticker-shadow)] sm:p-6" aria-labelledby="generate-heading">
       <div className="flex items-start gap-3 sm:gap-4">
         <YappyPet size={112} thinking={isGenerating} className="-mt-2 h-auto w-[84px] shrink-0 sm:w-[112px]" />
         <div className="min-w-0 flex-1 pt-1">
@@ -60,14 +60,14 @@ export function GeneratorPanel({
         </div>
       </div>
 
-      <form className="mt-5" onSubmit={onSubmit}>
+      <form className="mt-4" onSubmit={onSubmit}>
         <label className="mb-2 block text-[13px] font-semibold text-muted-foreground" htmlFor="speech-text">
           Script
         </label>
         <div className="overflow-hidden rounded-[18px] border-2 border-border bg-background transition-[border-color,box-shadow] focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
           <Textarea
             id="speech-text"
-            className="max-h-80 min-h-47.5 resize-y overflow-y-auto rounded-none border-0 bg-transparent px-4 py-4 text-[18px] leading-[1.6] text-foreground shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0 dark:bg-transparent"
+            className="max-h-140 min-h-47.5 resize-y overflow-y-auto rounded-none border-0 bg-transparent px-4 py-4 text-[18px] leading-[1.6] text-foreground shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0 dark:bg-transparent"
             value={text}
             onChange={(event) => onTextChange(event.currentTarget.value)}
             maxLength={50_000}
