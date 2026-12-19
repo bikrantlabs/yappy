@@ -66,9 +66,9 @@ export function LatestAudio({ generation, onDelete }: LatestAudioProps) {
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <button type="button" className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_2px_0_0_var(--button-shadow)] transition-[transform,filter,box-shadow] hover:scale-105 hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-px active:shadow-none" onClick={togglePlayback} aria-label={isPlaying ? "Pause latest render" : "Play latest render"}>{isPlaying ? <Pause size={13} weight="fill" /> : <Play size={13} weight="fill" />}</button>
         <span className="w-9 shrink-0 font-mono text-[12px] text-muted-foreground">{formatTime(duration * progress)}</span>
-        <div className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-0 overflow-hidden sm:gap-0.5" onClick={seek} aria-label="Seek latest render">
+        <div className="flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-between gap-0 overflow-hidden sm:gap-0.5" onClick={seek} aria-label="Seek latest render">
           {bars.map((height, index) => (
-            <span key={index} className={`block min-w-0 flex-1 rounded-full ${index / bars.length <= progress ? "bg-primary" : "bg-peach-deep/45 dark:bg-muted-foreground/25"}`} style={{ height: `${height}%` }} />
+            <span key={index} className={`block max-w-[3px] min-w-0 flex-1 rounded-full ${index / bars.length <= progress ? "bg-primary" : "bg-peach-deep/45 dark:bg-muted-foreground/25"}`} style={{ height: `${height}%` }} />
           ))}
         </div>
         <span className="w-9 shrink-0 text-right font-mono text-[12px] text-muted-foreground">{formatTime(duration)}</span>
