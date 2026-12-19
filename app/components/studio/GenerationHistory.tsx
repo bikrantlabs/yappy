@@ -91,7 +91,7 @@ export function GenerationHistory({ generations }: GenerationHistoryProps) {
           <p>Nothing fetched yet — your first render will curl up here.</p>
         </div>
       ) : (
-        <ol className="mt-3.5 grid gap-3"><RenderItems generations={generations} /></ol>
+        <ol className="voice-scrollbar mt-3.5 grid max-h-[430px] gap-3 overflow-y-auto pr-2 pb-2"><RenderItems generations={generations} /></ol>
       )}
     </section>
   );

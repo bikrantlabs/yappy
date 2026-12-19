@@ -1,5 +1,5 @@
 import { ThemeToggle } from "./ThemeToggle";
-import { HeartTag, PawPrint } from "./PetDecor";
+import { HeartTag, YappyHead } from "./PetDecor";
 
 interface StudioHeaderProps {
   isLoading: boolean;
@@ -10,8 +10,8 @@ export function StudioHeader({ isLoading, isGenerating }: StudioHeaderProps) {
   return (
     <header className="flex items-center justify-between gap-4 border-b-2 border-dashed border-border pb-5">
       <a className="flex min-w-0 items-center gap-3 text-[20px] font-bold tracking-[-0.01em] text-foreground no-underline" href="#top" aria-label="Yappy home">
-        <span className="relative grid size-11 shrink-0 place-items-center rounded-[14px] border-2 border-cocoa bg-primary text-primary-foreground shadow-[3px_3px_0_0_var(--sticker-shadow)]" aria-hidden="true">
-          <PawPrint size={22} />
+        <span className="relative grid size-11 shrink-0 place-items-end justify-center rounded-[14px] border-2 border-cocoa bg-primary shadow-[3px_3px_0_0_var(--sticker-shadow)]" aria-hidden="true">
+          <YappyHead className="absolute -top-3 left-1/2 h-auto w-[43px] -translate-x-1/2" />
           <HeartTag size={16} className="absolute -bottom-2 -right-2 text-gold" />
         </span>
         <span className="flex min-w-0 flex-col leading-tight">

@@ -3,6 +3,7 @@
 import { Moon, Sun } from "@phosphor-icons/react";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
+import { DARK_THEME_ENABLED } from "@/lib/features";
 
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
@@ -12,7 +13,7 @@ export function ThemeToggle() {
     () => false,
   );
 
-  if (!mounted) return null;
+  if (!mounted || !DARK_THEME_ENABLED) return null;
 
   const isDark = resolvedTheme === "dark";
 

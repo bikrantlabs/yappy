@@ -28,6 +28,33 @@ export function PawPrint({ className, size = 18 }: SizedDecorProps) {
   );
 }
 
+export function YappyHead({ className }: DecorProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 120 112"
+      className={cn("shrink-0", className)}
+    >
+      <path d="M28 36 C12 27 3 42 7 61 C10 76 25 76 29 61 C32 49 35 42 28 36Z" fill="#e58f5c" stroke="#4a2a24" strokeWidth="3" strokeLinejoin="round" />
+      <path d="M92 36 C108 27 117 42 113 61 C110 76 95 76 91 61 C88 49 85 42 92 36Z" fill="#e58f5c" stroke="#4a2a24" strokeWidth="3" strokeLinejoin="round" />
+      <path d="M22 58 C22 30 40 18 60 18 C80 18 98 30 98 58 C98 84 82 98 60 98 C38 98 22 84 22 58Z" fill="#ffc896" stroke="#4a2a24" strokeWidth="3" strokeLinejoin="round" />
+      <ellipse cx="79" cy="52" rx="14" ry="17" fill="#c9753f" opacity="0.55" transform="rotate(-14 79 52)" />
+      <path d="M55 21 C50 11 61 8 61 16 M61 20 C67 11 76 14 71 23" fill="none" stroke="#c9753f" strokeWidth="3.5" strokeLinecap="round" />
+      <ellipse cx="60" cy="68" rx="22" ry="16" fill="#fff4e8" />
+      <ellipse cx="33" cy="67" rx="6.5" ry="3.8" fill="#ff8fa3" opacity="0.65" />
+      <ellipse cx="87" cy="67" rx="6.5" ry="3.8" fill="#ff8fa3" opacity="0.65" />
+      <ellipse cx="43" cy="54" rx="5.4" ry="6.8" fill="#241518" />
+      <ellipse cx="77" cy="54" rx="5.4" ry="6.8" fill="#241518" />
+      <circle cx="41.2" cy="51.5" r="2.1" fill="#fff" />
+      <circle cx="75.2" cy="51.5" r="2.1" fill="#fff" />
+      <path d="M55 61 Q60 58 65 61 Q63.5 66 60 66.5 Q56.5 66 55 61Z" fill="#4a2a24" />
+      <ellipse cx="58" cy="60.5" rx="1.7" ry="0.8" fill="#fff" opacity="0.6" />
+      <path d="M48 72 Q60 83 72 72" fill="none" stroke="#4a2a24" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function HeartTag({ className, size = 16 }: SizedDecorProps) {
   return (
     <svg
