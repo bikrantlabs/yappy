@@ -4,6 +4,7 @@ import type { MouseEvent } from "react";
 import { claimAudioPlayback, releaseAudioPlayback } from "./audio-playback";
 import { DogBedIllustration } from "./PetDecor";
 import { formatDate } from "./request-json";
+import { resolveAudioUrl } from "./tauri-bridge";
 import type { Generation } from "./types";
 
 interface GenerationHistoryProps {
@@ -24,6 +25,7 @@ function RenderItem({ generation, onDelete }: { generation: Generation; onDelete
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
   const bars = Array.from({ length: 32 }, (_, index) => 22 + ((index * 37 + generation.id.length * 9) % 72));
+  const audioUrl = resolveAudioUrl(generation);
 
   async function togglePlayback() {
     const audio = audioRef.current;
@@ -100,13 +102,13 @@ function RenderItem({ generation, onDelete }: { generation: Generation; onDelete
           <span className="hidden w-9 shrink-0 text-right font-mono text-[12px] text-muted-foreground min-[380px]:block">{formatTime(duration)}</span>
         </div>
         <button type="button" disabled={isDeleting} className="grid size-10 shrink-0 place-items-center rounded-[13px] border-2 border-border text-muted-foreground transition-colors hover:border-coral hover:bg-coral/10 hover:text-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" onClick={handleDelete} aria-label={`Delete ${generation.voiceName} render`}><Trash size={17} weight="regular" /></button>
-        <a className="grid size-10 shrink-0 place-items-center rounded-[13px] border-2 border-border text-muted-foreground transition-colors hover:border-primary hover:bg-secondary hover:text-foreground" href={generation.audioUrl} download={`yappy-${generation.id}.wav`} aria-label={`Download ${generation.voiceName} audio`}><DownloadSimple size={17} weight="regular" /></a>
+        <a className="grid size-10 shrink-0 place-items-center rounded-[13px] border-2 border-border text-muted-foreground transition-colors hover:border-primary hover:bg-secondary hover:text-foreground" href={audioUrl} download={`yappy-${generation.id}.wav`} aria-label={`Download ${generation.voiceName} audio`}><DownloadSimple size={17} weight="regular" /></a>
       </div>
       <audio
         ref={audioRef}
         className="hidden"
         preload="metadata"
-        src={generation.audioUrl}
+        src={audioUrl}
         onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)}
         onTimeUpdate={(event) => {
           const audio = event.currentTarget;

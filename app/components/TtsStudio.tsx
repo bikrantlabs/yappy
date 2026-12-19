@@ -12,6 +12,9 @@ import { GenerationHistory } from "./studio/GenerationHistory";
 import { PawPrint } from "./studio/PetDecor";
 import { StudioFeedback } from "./studio/StudioFeedback";
 import { StudioHeader } from "./studio/StudioHeader";
+import { SpikeAudioProbe } from "./studio/SpikeAudioProbe";
+import { SpikePanel } from "./studio/SpikePanel";
+import { listGenerations, listVoices } from "./studio/tauri-bridge";
 import { requestJson } from "./studio/request-json";
 import type { Generation, PresetVoice, Voice } from "./studio/types";
 import { VoiceLibrary } from "./studio/VoiceLibrary";
@@ -127,27 +130,21 @@ export default function TtsStudio() {
   }, [isGenerating]);
 
   async function refreshLibrary() {
-    const [voiceData, generationData] = await Promise.all([
-      requestJson<{ voices: Voice[]; presets: PresetVoice[] }>("/api/voices"),
-      requestJson<{ generations: Generation[] }>("/api/generations"),
-    ]);
+    const [voiceData, generationData] = await Promise.all([listVoices(), listGenerations()]);
     setVoices(voiceData.voices);
     setPresets(voiceData.presets);
-    setGenerations(generationData.generations);
+    setGenerations(generationData);
     setSelectedVoiceId((current) => current || voiceData.voices[0]?.id || voiceData.presets[0]?.id || "");
   }
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      requestJson<{ voices: Voice[]; presets: PresetVoice[] }>("/api/voices"),
-      requestJson<{ generations: Generation[] }>("/api/generations"),
-    ])
+    Promise.all([listVoices(), listGenerations()])
       .then(([voiceData, generationData]) => {
         if (!active) return;
         setVoices(voiceData.voices);
         setPresets(voiceData.presets);
-        setGenerations(generationData.generations);
+        setGenerations(generationData);
         setSelectedVoiceId(voiceData.voices[0]?.id ?? voiceData.presets[0]?.id ?? "");
       })
       .catch((requestError: unknown) => {
@@ -277,6 +274,8 @@ export default function TtsStudio() {
   return (
     <Drawer swipeDirection="right">
       <main id="top" ref={studioRef} className="relative isolate min-h-dvh w-full overflow-x-clip bg-background text-foreground transition-colors">
+        <SpikeAudioProbe generation={generations[0] ?? null} />
+        <SpikePanel generation={generations[0] ?? null} />
         <div aria-hidden="true" className="paw-backdrop pointer-events-none absolute inset-0 -z-10 opacity-[0.13] dark:opacity-[0.08]" />
         <div className="mx-auto max-w-280 px-6 pb-16 pt-7">
           <div data-studio-header><StudioHeader generationCount={generations.length} /></div>
