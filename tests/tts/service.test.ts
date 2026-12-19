@@ -77,6 +77,7 @@ describe("Pocket TTS service", () => {
     const generateCall = runCommand.mock.calls.find((call) => call[1][0] === "generate");
 
     expect(generateCall?.[1]).toContain(voice.tensorPath);
+    expect(generateCall?.[1]).toEqual(expect.arrayContaining(["--temperature", "0.3", "--noise-clamp", "1"]));
     expect(existsSync(generation.outputPath)).toBe(true);
     expect(service.getGenerationAudioPath(generation.id)).toBe(generation.outputPath);
     expect(service.listGenerations()).toEqual([generation]);
@@ -84,6 +85,22 @@ describe("Pocket TTS service", () => {
     const reopened = createTtsService({ dataDir, cliPath: "/test/pocket-tts", runCommand: makeRunner() });
     closeServices.push(() => reopened.close());
     expect(reopened.listGenerations()).toEqual([generation]);
+  });
+
+  it("passes custom temperature and noise clamp to Pocket TTS and rejects out-of-range values", async () => {
+    const runCommand = vi.fn(makeRunner());
+    const { service } = makeService(makeTemporaryDirectory(), runCommand);
+
+    await service.generate({ text: "Custom settings.", voiceId: "preset:alba", temperature: 0.7, noiseClamp: 0.5 });
+    const generateCall = runCommand.mock.calls.find((call) => call[1][0] === "generate");
+    expect(generateCall?.[1]).toEqual(expect.arrayContaining(["--temperature", "0.7", "--noise-clamp", "0.5"]));
+
+    runCommand.mockClear();
+    await expect(service.generate({ text: "Too hot", voiceId: "preset:alba", temperature: 2.5 }))
+      .rejects.toMatchObject({ status: 400 });
+    await expect(service.generate({ text: "Too clamped", voiceId: "preset:alba", noiseClamp: -1 }))
+      .rejects.toMatchObject({ status: 400 });
+    expect(runCommand).not.toHaveBeenCalled();
   });
 
   it("generates with Pocket TTS preset voices by their built-in names", async () => {

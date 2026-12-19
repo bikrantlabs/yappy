@@ -1,4 +1,6 @@
 import { basename, extname } from "node:path";
+import { NOISE_CLAMP_LIMITS, TEMPERATURE_LIMITS } from "./settings";
+import type { GenerationSettings } from "./settings";
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const MAX_VOICE_NAME_LENGTH = 80;
@@ -59,7 +61,11 @@ export function validateVoiceUpload(input: {
   return { name, extension };
 }
 
-export function validateGeneration(text: string, voiceId: string): { text: string; voiceId: string } {
+export function validateGeneration(
+  text: string,
+  voiceId: string,
+  settings: { temperature?: unknown; noiseClamp?: unknown } = {},
+): { text: string; voiceId: string } & GenerationSettings {
   const normalizedText = text.trim();
   const normalizedVoiceId = voiceId.trim();
 
@@ -71,5 +77,33 @@ export function validateGeneration(text: string, voiceId: string): { text: strin
     throw new TtsServiceError("Text must be 50,000 characters or fewer.", 413, "invalid_input");
   }
 
-  return { text: normalizedText, voiceId: normalizedVoiceId };
+  const temperature = settings.temperature ?? TEMPERATURE_LIMITS.default;
+  if (
+    typeof temperature !== "number" ||
+    !Number.isFinite(temperature) ||
+    temperature < TEMPERATURE_LIMITS.min ||
+    temperature > TEMPERATURE_LIMITS.max
+  ) {
+    throw new TtsServiceError(
+      `Temperature must be between ${TEMPERATURE_LIMITS.min} and ${TEMPERATURE_LIMITS.max}.`,
+      400,
+      "invalid_input",
+    );
+  }
+
+  const noiseClamp = settings.noiseClamp ?? NOISE_CLAMP_LIMITS.default;
+  if (
+    typeof noiseClamp !== "number" ||
+    !Number.isFinite(noiseClamp) ||
+    noiseClamp < NOISE_CLAMP_LIMITS.min ||
+    noiseClamp > NOISE_CLAMP_LIMITS.max
+  ) {
+    throw new TtsServiceError(
+      `Noise clamp must be between ${NOISE_CLAMP_LIMITS.min} and ${NOISE_CLAMP_LIMITS.max}.`,
+      400,
+      "invalid_input",
+    );
+  }
+
+  return { text: normalizedText, voiceId: normalizedVoiceId, temperature, noiseClamp };
 }

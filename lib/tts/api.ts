@@ -229,6 +229,8 @@ export function createTtsApi(service: TtsService) {
         const generation = await service.generate({
           text: (body as { text: string }).text,
           voiceId: (body as { voiceId: string }).voiceId,
+          temperature: (body as { temperature?: number }).temperature,
+          noiseClamp: (body as { noiseClamp?: number }).noiseClamp,
         });
         getAppLogger().info({ event: "audio_generated", generationId: generation.id, voiceId: generation.voiceId });
         return Response.json({ generation: publicGeneration(generation) }, { status: 201 });

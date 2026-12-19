@@ -115,6 +115,20 @@ describe("Pocket TTS API handlers", () => {
     }));
     expect(unknownVoice.status).toBe(404);
 
+    const badTemperature = await api.postGeneration(new Request("http://localhost/api/generations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "Hello", voiceId: "preset:alba", temperature: 5 }),
+    }));
+    expect(badTemperature.status).toBe(400);
+
+    const badNoiseClamp = await api.postGeneration(new Request("http://localhost/api/generations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "Hello", voiceId: "preset:alba", noiseClamp: -1 }),
+    }));
+    expect(badNoiseClamp.status).toBe(400);
+
     const unknownAudio = await api.getAudio("../../etc/passwd");
     expect(unknownAudio.status).toBe(404);
   });

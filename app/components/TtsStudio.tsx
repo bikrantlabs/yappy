@@ -5,6 +5,8 @@ import type { CSSProperties, SubmitEvent } from "react";
 import { X } from "@phosphor-icons/react";
 import gsap from "gsap";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import { NOISE_CLAMP_LIMITS, TEMPERATURE_LIMITS } from "@/lib/tts/settings";
+import { AdvancedControls } from "./studio/AdvancedControls";
 import { GeneratorPanel } from "./studio/GeneratorPanel";
 import { GenerationHistory } from "./studio/GenerationHistory";
 import { PawPrint } from "./studio/PetDecor";
@@ -24,6 +26,8 @@ export default function TtsStudio() {
   const [voiceName, setVoiceName] = useState("");
   const [voiceFile, setVoiceFile] = useState<File | null>(null);
   const [text, setText] = useState("");
+  const [temperature, setTemperature] = useState(String(TEMPERATURE_LIMITS.default));
+  const [noiseClamp, setNoiseClamp] = useState(String(NOISE_CLAMP_LIMITS.default));
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -189,12 +193,37 @@ export default function TtsStudio() {
     event.preventDefault();
     setError("");
     setNotice("");
+    const temperatureValue = Number(temperature);
+    if (
+      temperature.trim() === "" ||
+      !Number.isFinite(temperatureValue) ||
+      temperatureValue < TEMPERATURE_LIMITS.min ||
+      temperatureValue > TEMPERATURE_LIMITS.max
+    ) {
+      setError(`Temperature must be between ${TEMPERATURE_LIMITS.min} and ${TEMPERATURE_LIMITS.max}.`);
+      return;
+    }
+    const noiseClampValue = Number(noiseClamp);
+    if (
+      noiseClamp.trim() === "" ||
+      !Number.isFinite(noiseClampValue) ||
+      noiseClampValue < NOISE_CLAMP_LIMITS.min ||
+      noiseClampValue > NOISE_CLAMP_LIMITS.max
+    ) {
+      setError(`Noise clamp must be between ${NOISE_CLAMP_LIMITS.min} and ${NOISE_CLAMP_LIMITS.max}.`);
+      return;
+    }
     setIsGenerating(true);
     try {
       const result = await requestJson<{ generation: Generation }>("/api/generations", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text, voiceId: selectedVoiceId }),
+        body: JSON.stringify({
+          text,
+          voiceId: selectedVoiceId,
+          temperature: temperatureValue,
+          noiseClamp: noiseClampValue,
+        }),
       });
       setGenerations((current) => [result.generation, ...current]);
       setLatestAudio(result.generation);
@@ -262,6 +291,12 @@ export default function TtsStudio() {
                 onTextChange={setText}
                 onSubmit={handleGenerateSubmit}
                 onDeleteLatest={handleDeleteGeneration}
+              />
+              <AdvancedControls
+                temperature={temperature}
+                noiseClamp={noiseClamp}
+                onTemperatureChange={setTemperature}
+                onNoiseClampChange={setNoiseClamp}
               />
               <StudioFeedback error={error} notice={notice} />
             </div>

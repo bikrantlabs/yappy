@@ -4,6 +4,8 @@ import { join, resolve, sep } from "node:path";
 import { deleteGeneration as deleteGenerationRecord, deleteVoice as deleteVoiceRecord, findGeneration, findVoice, getDataDirectory, insertGeneration, insertVoice, listGenerations, listVoices, openDatabase } from "./database";
 import { DEFAULT_TTS_TIMEOUT_MS, getPocketTtsPath, PocketTtsCommandError, runPocketTts } from "./runner";
 import type { PocketTtsRunner } from "./runner";
+import { DEFAULT_GENERATION_SETTINGS } from "./settings";
+import type { GenerationSettings } from "./settings";
 import type { GenerationRecord, VoiceRecord } from "./types";
 import { TtsServiceError, validateGeneration, validateVoiceUpload } from "./validation";
 
@@ -27,7 +29,7 @@ export interface TtsService {
   deleteVoice(id: string): void;
   previewVoice(voiceId: string): Promise<{ bytes: Uint8Array; mimeType: "audio/wav"; cached: boolean }>;
   listGenerations(): GenerationRecord[];
-  generate(input: { text: string; voiceId: string }): Promise<GenerationRecord>;
+  generate(input: { text: string; voiceId: string; temperature?: number; noiseClamp?: number }): Promise<GenerationRecord>;
   deleteGeneration(id: string): void;
   getGenerationAudioPath(id: string): string | undefined;
   close(): void;
@@ -83,23 +85,34 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
     return voice;
   }
 
-  async function synthesize(voice: VoiceRecord, text: string, outputPath: string) {
+  async function synthesize(
+    voice: VoiceRecord,
+    text: string,
+    outputPath: string,
+    settings: GenerationSettings = DEFAULT_GENERATION_SETTINGS,
+  ) {
     const presetVoice = voice.sourcePath.startsWith("preset:");
     const preferredVoicePath = presetVoice ? voice.sourcePath.slice("preset:".length) : voice.tensorPath;
+    const buildArgs = (voicePath: string) => [
+      "generate",
+      "--text",
+      text,
+      "--voice",
+      voicePath,
+      "--temperature",
+      String(settings.temperature),
+      "--noise-clamp",
+      String(settings.noiseClamp),
+      "--output-path",
+      outputPath,
+      "--quiet",
+    ];
     try {
-      await runCommand(
-        cliPath,
-        ["generate", "--text", text, "--voice", preferredVoicePath, "--output-path", outputPath, "--quiet"],
-        timeoutMs,
-      );
+      await runCommand(cliPath, buildArgs(preferredVoicePath), timeoutMs);
     } catch (error) {
       if (presetVoice || !isTensorFormatError(error)) throw error;
       rmSync(outputPath, { force: true });
-      await runCommand(
-        cliPath,
-        ["generate", "--text", text, "--voice", voice.sourcePath, "--output-path", outputPath, "--quiet"],
-        timeoutMs,
-      );
+      await runCommand(cliPath, buildArgs(voice.sourcePath), timeoutMs);
     }
 
     if (!existsSync(outputPath) || statSync(outputPath).size === 0) {
@@ -200,7 +213,10 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
     },
 
     async generate(input) {
-      const validated = validateGeneration(input.text, input.voiceId);
+      const validated = validateGeneration(input.text, input.voiceId, {
+        temperature: input.temperature,
+        noiseClamp: input.noiseClamp,
+      });
       const voice = requireSynthesizableVoice(validated.voiceId);
 
       const id = randomUUID();
@@ -208,7 +224,10 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
       ensureStorageDirectory(dataDir, outputsDirectory);
 
       try {
-        await synthesize(voice, validated.text, outputPath);
+        await synthesize(voice, validated.text, outputPath, {
+          temperature: validated.temperature,
+          noiseClamp: validated.noiseClamp,
+        });
 
         const generation: GenerationRecord = {
           id,
@@ -271,7 +290,7 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
 }
 
 // Bump this when TtsService gains methods so a dev-server hot reload does not keep an older cached instance.
-const TTS_SERVICE_CONTRACT_VERSION = 3;
+const TTS_SERVICE_CONTRACT_VERSION = 4;
 const globalForTts = globalThis as typeof globalThis & {
   yappyTtsService?: TtsService;
   yappyTtsServiceContractVersion?: number;
