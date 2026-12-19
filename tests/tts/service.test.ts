@@ -205,9 +205,15 @@ describe("Pocket TTS service", () => {
     const preview = await service.previewVoice(voice.id);
     expect(Buffer.from(preview.bytes).toString()).toBe("wave-audio");
     expect(preview.mimeType).toBe("audio/wav");
+    expect(preview.cached).toBe(false);
+    const cachedPreview = await service.previewVoice(voice.id);
+    expect(cachedPreview.cached).toBe(true);
+    expect(Buffer.from(cachedPreview.bytes).toString()).toBe("wave-audio");
     expect(service.listGenerations()).toEqual([]);
-    expect(readdirSync(join(dataDir, "outputs"))).toEqual([]);
+    expect(readdirSync(join(dataDir, "previews"))).toHaveLength(1);
+    expect(existsSync(join(dataDir, "outputs")) ? readdirSync(join(dataDir, "outputs")) : []).toEqual([]);
     expect(runCommand.mock.calls.some((call) => call[1].includes("Hi! I'm My reference voice. This is what I sound like."))).toBe(true);
+    expect(runCommand.mock.calls.filter((call) => call[1].includes("Hi! I'm My reference voice. This is what I sound like."))).toHaveLength(1);
 
     const generation = await service.generate({ text: "Delete me.", voiceId: voice.id });
     service.deleteGeneration(generation.id);

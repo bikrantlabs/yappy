@@ -36,11 +36,23 @@ async function readRequestBodyWithinLimit(request: Request, byteLimit: number): 
 
 function errorResponse(error: unknown): Response {
   if (error instanceof TtsServiceError) {
-    getAppLogger().warn({ event: "api_request_failed", errorCode: error.code, status: error.status });
+    getAppLogger().warn({
+      event: "api_request_failed",
+      errorCode: error.code,
+      status: error.status,
+      errorMessage: error.message,
+    });
     return Response.json({ error: error.message, code: error.code }, { status: error.status });
   }
 
-  getAppLogger().error({ event: "api_request_failed", errorName: error instanceof Error ? error.name : "unknown" });
+  const details = error instanceof Error ? error : undefined;
+  getAppLogger().error({
+    event: "api_request_failed",
+    errorName: details?.name ?? "unknown",
+    errorMessage: details?.message,
+    errorStack: details?.stack?.split("\n").slice(0, 6).join(" | "),
+    ...(details && "code" in details ? { causeCode: String((details as { code?: unknown }).code) } : {}),
+  });
   return Response.json({ error: "The request could not be completed." }, { status: 500 });
 }
 
@@ -137,8 +149,18 @@ export function createTtsApi(service: TtsService) {
         return Response.json({ error: "Choose a saved voice to preview." }, { status: 400 });
       }
 
+      const voiceId = (body as { voiceId: string }).voiceId;
+      const startedAt = Date.now();
+      getAppLogger().info({ event: "voice_preview_requested", voiceId });
       try {
-        const preview = await service.previewVoice((body as { voiceId: string }).voiceId);
+        const preview = await service.previewVoice(voiceId);
+        getAppLogger().info({
+          event: "voice_preview_served",
+          voiceId,
+          cached: preview.cached,
+          bytes: preview.bytes.byteLength,
+          durationMs: Date.now() - startedAt,
+        });
         return new Response(new Uint8Array(preview.bytes), {
           status: 200,
           headers: {
@@ -147,6 +169,13 @@ export function createTtsApi(service: TtsService) {
           },
         });
       } catch (error) {
+        getAppLogger().error({
+          event: "voice_preview_failed",
+          voiceId,
+          durationMs: Date.now() - startedAt,
+          errorName: error instanceof Error ? error.name : "unknown",
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
         return errorResponse(error);
       }
     },

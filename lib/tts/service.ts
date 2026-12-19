@@ -1,5 +1,5 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
 import { join, resolve, sep } from "node:path";
 import { deleteGeneration as deleteGenerationRecord, findGeneration, findVoice, getDataDirectory, insertGeneration, insertVoice, listGenerations, listVoices, openDatabase } from "./database";
 import { DEFAULT_TTS_TIMEOUT_MS, getPocketTtsPath, PocketTtsCommandError, runPocketTts } from "./runner";
@@ -24,7 +24,7 @@ export interface CreateTtsServiceOptions {
 export interface TtsService {
   listVoices(): VoiceRecord[];
   addVoice(input: AddVoiceInput): Promise<VoiceRecord>;
-  previewVoice(voiceId: string): Promise<{ bytes: Uint8Array; mimeType: "audio/wav" }>;
+  previewVoice(voiceId: string): Promise<{ bytes: Uint8Array; mimeType: "audio/wav"; cached: boolean }>;
   listGenerations(): GenerationRecord[];
   generate(input: { text: string; voiceId: string }): Promise<GenerationRecord>;
   deleteGeneration(id: string): void;
@@ -57,6 +57,7 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
   const dataDir = resolve(/* turbopackIgnore: true */ options.dataDir ?? getDataDirectory());
   const voicesDirectory = join(dataDir, "voices");
   const outputsDirectory = join(dataDir, "outputs");
+  const previewsDirectory = join(dataDir, "previews");
   const database = openDatabase(dataDir);
   const cliPath = options.cliPath ?? getPocketTtsPath();
   const runCommand = options.runCommand ?? runPocketTts;
@@ -155,17 +156,25 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
         throw new TtsServiceError("Choose a saved voice to preview.", 400, "invalid_input");
       }
       const voice = requireSynthesizableVoice(normalizedVoiceId);
-      const id = randomUUID();
-      const outputPath = join(outputsDirectory, `preview-${id}.wav`);
-      ensureStorageDirectory(dataDir, outputsDirectory);
+      ensureStorageDirectory(dataDir, previewsDirectory);
+      const previewPath = join(
+        previewsDirectory,
+        `${createHash("sha256").update(voice.id).digest("hex")}.wav`,
+      );
+      const cachedStats = existsSync(previewPath) ? lstatSync(previewPath) : undefined;
+      if (cachedStats?.isFile() && cachedStats.size > 0) {
+        return { bytes: readFileSync(previewPath), mimeType: "audio/wav" as const, cached: true };
+      }
 
+      const temporaryPath = join(previewsDirectory, `pending-${randomUUID()}.wav`);
       try {
-        await synthesize(voice, `Hi! I'm ${voice.name}. This is what I sound like.`, outputPath);
-        return { bytes: readFileSync(outputPath), mimeType: "audio/wav" as const };
+        await synthesize(voice, `Hi! I'm ${voice.name}. This is what I sound like.`, temporaryPath);
+        renameSync(temporaryPath, previewPath);
+        return { bytes: readFileSync(previewPath), mimeType: "audio/wav" as const, cached: false };
       } catch {
         throw new TtsServiceError("Voice preview failed. Try again in a moment.", 502, "pocket_tts_failed");
       } finally {
-        rmSync(outputPath, { force: true });
+        rmSync(temporaryPath, { force: true });
       }
     },
 
@@ -244,9 +253,25 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
   };
 }
 
-const globalForTts = globalThis as typeof globalThis & { yappyTtsService?: TtsService };
+// Bump this when TtsService gains methods so a dev-server hot reload does not keep an older cached instance.
+const TTS_SERVICE_CONTRACT_VERSION = 2;
+const globalForTts = globalThis as typeof globalThis & {
+  yappyTtsService?: TtsService;
+  yappyTtsServiceContractVersion?: number;
+};
 
 export function getTtsService(): TtsService {
-  globalForTts.yappyTtsService ??= createTtsService();
+  if (
+    !globalForTts.yappyTtsService ||
+    globalForTts.yappyTtsServiceContractVersion !== TTS_SERVICE_CONTRACT_VERSION
+  ) {
+    try {
+      globalForTts.yappyTtsService?.close();
+    } catch {
+      // The previous instance may already be closed after a dev-server reload.
+    }
+    globalForTts.yappyTtsService = createTtsService();
+    globalForTts.yappyTtsServiceContractVersion = TTS_SERVICE_CONTRACT_VERSION;
+  }
   return globalForTts.yappyTtsService;
 }
