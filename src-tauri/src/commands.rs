@@ -76,6 +76,35 @@ pub fn probe_voice_file(path: String) -> Result<VoiceFileDto, String> {
 }
 
 #[tauri::command]
+pub async fn pick_voice_file() -> Result<Option<String>, String> {
+    println!("[spike] rust pick_voice_file opening");
+    let file = rfd::AsyncFileDialog::new()
+        .set_title("Choose a voice sample")
+        .add_filter("Audio", &["wav", "mp3"])
+        .pick_file()
+        .await;
+    let path = file.map(|handle| handle.path().to_string_lossy().into_owned());
+    println!("[spike] rust pick_voice_file result {path:?}");
+    Ok(path)
+}
+
+#[tauri::command]
 pub fn spike_log(message: String) {
     println!("[spike] {message}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn probes_mp3_voice_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("sample.mp3");
+        std::fs::write(&path, b"ID3").expect("write mp3");
+        let info = probe_voice_file(path.to_string_lossy().into_owned()).expect("probe");
+        assert_eq!(info.name, "sample.mp3");
+        assert_eq!(info.size, 3);
+        assert_eq!(info.mime, "audio/mpeg");
+    }
 }

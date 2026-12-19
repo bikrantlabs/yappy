@@ -19,21 +19,6 @@ export function SpikeAudioProbe({ generation }: { generation: Generation | null 
         ? `${audio.seekable.start(0).toFixed(3)}-${audio.seekable.end(0).toFixed(3)}`
         : "none";
       report(`loaded duration=${audio.duration.toFixed(3)} seekable=${seekable}`);
-      if (Number.isFinite(audio.duration) && audio.duration > 1) {
-        audio.currentTime = audio.duration / 2;
-      }
-    };
-
-    const onSeeked = () => {
-      report(`seeked currentTime=${audio.currentTime.toFixed(3)}`);
-      audio
-        .play()
-        .then(() => report("play started"))
-        .catch((error: unknown) => report(`play failed ${String(error)}`));
-      window.setTimeout(() => {
-        audio.pause();
-        report(`paused currentTime=${audio.currentTime.toFixed(3)}`);
-      }, 600);
     };
 
     const onError = () => {
@@ -41,7 +26,6 @@ export function SpikeAudioProbe({ generation }: { generation: Generation | null 
     };
 
     audio.addEventListener("loadedmetadata", onLoaded);
-    audio.addEventListener("seeked", onSeeked);
     audio.addEventListener("error", onError);
     audio.src = resolveAudioUrl(generation);
     audio.load();

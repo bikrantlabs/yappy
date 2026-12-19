@@ -80,10 +80,10 @@ Gate 2 is the only real technical risk. Everything else is mechanical.
 - [x] **0.4 Rust reads** — `paths.rs`, `db.rs`, presets, `list_voices`, `list_generations`; unit test with a temp DB.
 - [x] **0.5 Frontend bridge** — typed invoke wrapper with browser fallback; `resolveAudioUrl`; mount calls switched.
 - [x] **0.6 Audio gate** — automated in-app probe reports duration/seek/playback; if range/seek fails, build a `yappy-audio://` custom protocol with `Range` support.
-- [ ] **0.7 File dialog gate** — `@tauri-apps/plugin-dialog` picker → `probe_voice_file` in Rust.
+- [x] **0.7 File dialog gate** — `@tauri-apps/plugin-dialog` picker → `probe_voice_file` in Rust. (Used Rust `rfd::AsyncFileDialog` command on macOS after the JS plugin panel failed to appear.)
 - [x] **0.8 Webview checks** — clipboard copy, download link, preview playback; record findings and fallbacks.
 - [x] **0.9 Package** — `pnpm tauri build`, launch the `.app`, verify list + audio.
-- [ ] **0.10 Decision memo** — write `docs/tauri-spike.md` with gate results and stop.
+- [x] **0.10 Decision memo** — write `docs/tauri-spike.md` with gate results and stop.
 
 ### Spike Files
 
