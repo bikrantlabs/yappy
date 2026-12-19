@@ -5,6 +5,26 @@ async function source(file: string) {
   return readFile(new URL(`../app/components/${file}`, import.meta.url), "utf8");
 }
 
+function cssBlock(css: string, selector: string) {
+  return css.match(new RegExp(`${selector.replace(".", "\\.")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+}
+
+function token(block: string, name: string) {
+  return block.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))?.[1] ?? "";
+}
+
+function luminance(hex: string) {
+  const channels = hex.replace("#", "").match(/../g)?.map((part) => parseInt(part, 16) / 255) ?? [];
+  const linear = channels.map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrast(block: string, foreground: string, background: string) {
+  const fg = luminance(token(block, foreground));
+  const bg = luminance(token(block, background));
+  return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+}
+
 describe("Yappy lightweight brand contract", () => {
   it("uses sentence-case chrome and non-pill controls", async () => {
     const header = await source("studio/StudioHeader.tsx");
@@ -69,5 +89,22 @@ describe("Yappy lightweight brand contract", () => {
     expect(history).toContain("curl up here");
     expect(history).toContain("DogBedIllustration");
     expect(feedback).toContain("Good pup!");
+  });
+
+  it("keeps light and dark text pairings at WCAG AA contrast", async () => {
+    const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+    for (const selector of [":root", ".dark"]) {
+      const block = cssBlock(css, selector);
+      expect(contrast(block, "--primary-foreground", "--primary")).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(block, "--foreground", "--background")).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(block, "--muted-foreground", "--background")).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(block, "--secondary-foreground", "--secondary")).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps the sticky voice library working beside the scrollable page", async () => {
+    const studio = await source("TtsStudio.tsx");
+    expect(studio).toContain("overflow-x-clip");
+    expect(studio).not.toContain("overflow-hidden");
   });
 });
