@@ -222,6 +222,19 @@ describe("Pocket TTS service", () => {
     expect(() => service.deleteGeneration("missing")).toThrowError(/could not be found/i);
   });
 
+  it("deletes uploaded voices with their files and previews but rejects presets", async () => {
+    const { dataDir, service } = makeService();
+    const voice = await service.addVoice(audioUpload());
+    await service.previewVoice(voice.id);
+
+    service.deleteVoice(voice.id);
+    expect(service.listVoices()).toEqual([]);
+    expect(readdirSync(join(dataDir, "voices"))).toEqual([]);
+    expect(readdirSync(join(dataDir, "previews"))).toEqual([]);
+    expect(() => service.deleteVoice("preset:alba")).toThrowError(/Preset voices cannot be deleted/);
+    expect(() => service.deleteVoice("missing")).toThrowError(/could not be found/);
+  });
+
   it("rejects history paths that do not resolve from a stored generation ID", () => {
     const { service } = makeService();
 

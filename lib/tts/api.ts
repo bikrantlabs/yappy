@@ -138,6 +138,16 @@ export function createTtsApi(service: TtsService) {
       }
     },
 
+    async deleteVoice(id: string): Promise<Response> {
+      try {
+        service.deleteVoice(id);
+        getAppLogger().info({ event: "voice_deleted", voiceId: id });
+        return new Response(null, { status: 204 });
+      } catch (error) {
+        return errorResponse(error);
+      }
+    },
+
     async postVoicePreview(request: Request): Promise<Response> {
       let body: unknown;
       try {

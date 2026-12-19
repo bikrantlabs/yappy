@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { join, resolve, sep } from "node:path";
-import { deleteGeneration as deleteGenerationRecord, findGeneration, findVoice, getDataDirectory, insertGeneration, insertVoice, listGenerations, listVoices, openDatabase } from "./database";
+import { deleteGeneration as deleteGenerationRecord, deleteVoice as deleteVoiceRecord, findGeneration, findVoice, getDataDirectory, insertGeneration, insertVoice, listGenerations, listVoices, openDatabase } from "./database";
 import { DEFAULT_TTS_TIMEOUT_MS, getPocketTtsPath, PocketTtsCommandError, runPocketTts } from "./runner";
 import type { PocketTtsRunner } from "./runner";
 import type { GenerationRecord, VoiceRecord } from "./types";
@@ -24,6 +24,7 @@ export interface CreateTtsServiceOptions {
 export interface TtsService {
   listVoices(): VoiceRecord[];
   addVoice(input: AddVoiceInput): Promise<VoiceRecord>;
+  deleteVoice(id: string): void;
   previewVoice(voiceId: string): Promise<{ bytes: Uint8Array; mimeType: "audio/wav"; cached: boolean }>;
   listGenerations(): GenerationRecord[];
   generate(input: { text: string; voiceId: string }): Promise<GenerationRecord>;
@@ -58,6 +59,8 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
   const voicesDirectory = join(dataDir, "voices");
   const outputsDirectory = join(dataDir, "outputs");
   const previewsDirectory = join(dataDir, "previews");
+  const previewPathForVoice = (voiceId: string) =>
+    join(previewsDirectory, `${createHash("sha256").update(voiceId).digest("hex")}.wav`);
   const database = openDatabase(dataDir);
   const cliPath = options.cliPath ?? getPocketTtsPath();
   const runCommand = options.runCommand ?? runPocketTts;
@@ -150,6 +153,23 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
       }
     },
 
+    deleteVoice(id) {
+      const voice = findVoice(database, id);
+      if (!voice) {
+        throw new TtsServiceError("That saved voice could not be found.", 404, "voice_not_found");
+      }
+      if (voice.sourcePath.startsWith("preset:")) {
+        throw new TtsServiceError("Preset voices cannot be deleted.", 400, "invalid_input");
+      }
+
+      deleteVoiceRecord(database, id);
+      const voiceDirectory = resolve(join(voicesDirectory, voice.id));
+      if (voiceDirectory.startsWith(resolve(voicesDirectory) + sep)) {
+        rmSync(voiceDirectory, { recursive: true, force: true });
+      }
+      rmSync(previewPathForVoice(id), { force: true });
+    },
+
     async previewVoice(voiceId) {
       const normalizedVoiceId = voiceId.trim();
       if (!normalizedVoiceId) {
@@ -157,10 +177,7 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
       }
       const voice = requireSynthesizableVoice(normalizedVoiceId);
       ensureStorageDirectory(dataDir, previewsDirectory);
-      const previewPath = join(
-        previewsDirectory,
-        `${createHash("sha256").update(voice.id).digest("hex")}.wav`,
-      );
+      const previewPath = previewPathForVoice(voice.id);
       const cachedStats = existsSync(previewPath) ? lstatSync(previewPath) : undefined;
       if (cachedStats?.isFile() && cachedStats.size > 0) {
         return { bytes: readFileSync(previewPath), mimeType: "audio/wav" as const, cached: true };
@@ -254,7 +271,7 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
 }
 
 // Bump this when TtsService gains methods so a dev-server hot reload does not keep an older cached instance.
-const TTS_SERVICE_CONTRACT_VERSION = 2;
+const TTS_SERVICE_CONTRACT_VERSION = 3;
 const globalForTts = globalThis as typeof globalThis & {
   yappyTtsService?: TtsService;
   yappyTtsServiceContractVersion?: number;

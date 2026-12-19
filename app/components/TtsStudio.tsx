@@ -41,6 +41,15 @@ export default function TtsStudio() {
   }, []);
 
   useEffect(() => {
+    if (!notice && !error) return;
+    const timer = window.setTimeout(() => {
+      setNotice("");
+      setError("");
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [notice, error]);
+
+  useEffect(() => {
     const root = studioRef.current;
     if (!root) return;
     const bars = gsap.utils.toArray<HTMLElement>(".render-waveform > span", root);
@@ -143,6 +152,26 @@ export default function TtsStudio() {
     }
   }
 
+  async function handleDeleteVoice(voiceId: string) {
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(`/api/voices/${encodeURIComponent(voiceId)}`, { method: "DELETE" });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { error?: string } | null;
+        throw new Error(body?.error ?? "Could not delete this voice.");
+      }
+      const remainingVoices = voices.filter((voice) => voice.id !== voiceId);
+      setVoices(remainingVoices);
+      if (selectedVoiceId === voiceId) {
+        setSelectedVoiceId(remainingVoices[0]?.id ?? presets[0]?.id ?? "");
+      }
+      setNotice("Voice removed from the kennel.");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not delete this voice.");
+    }
+  }
+
   async function handleDeleteGeneration(id: string) {
     setError("");
     setNotice("");
@@ -191,6 +220,7 @@ export default function TtsStudio() {
             onVoiceNameChange={setVoiceName}
             onVoiceFileChange={setVoiceFile}
             onSubmit={handleUpload}
+            onDeleteVoice={handleDeleteVoice}
             onPreviewError={(message) => { setNotice(""); setError(message); }}
           />
         </div>

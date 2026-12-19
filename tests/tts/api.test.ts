@@ -151,6 +151,21 @@ describe("Pocket TTS API handlers", () => {
     expect((await api.deleteGeneration("missing")).status).toBe(404);
   });
 
+  it("deletes uploaded voices but refuses preset voices", async () => {
+    const api = makeApi();
+    const upload = await api.postVoice(new Request("http://localhost/api/voices", {
+      method: "POST",
+      body: voiceForm(),
+    }));
+    const uploadBody = await upload.json() as { voice: { id: string } };
+
+    expect((await api.deleteVoice(uploadBody.voice.id)).status).toBe(204);
+    const voiceList = await api.getVoices();
+    expect((await voiceList.json() as { voices: unknown[] }).voices).toHaveLength(0);
+    expect((await api.deleteVoice("preset:alba")).status).toBe(400);
+    expect((await api.deleteVoice("missing")).status).toBe(404);
+  });
+
   it("rejects an oversized streaming multipart body even without Content-Length", async () => {
     const api = makeApi();
     const oversizedChunk = new Uint8Array(MAX_UPLOAD_BYTES + 64 * 1024 + 1);

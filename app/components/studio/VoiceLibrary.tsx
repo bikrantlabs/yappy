@@ -1,4 +1,4 @@
-import { CircleNotch, MagnifyingGlass, Microphone, Pause, Play, Waveform } from "@phosphor-icons/react";
+import { CircleNotch, MagnifyingGlass, Microphone, Pause, Play, Trash, Waveform } from "@phosphor-icons/react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { SubmitEvent } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -19,6 +19,7 @@ interface VoiceLibraryProps {
   onVoiceNameChange: (name: string) => void;
   onVoiceFileChange: (file: File | null) => void;
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
+  onDeleteVoice: (voiceId: string) => Promise<void>;
   onPreviewError: (message: string) => void;
 }
 
@@ -30,9 +31,12 @@ interface VoiceRowProps {
   previewLoading: boolean;
   onSelect: () => void;
   onPreview: () => void;
+  onDelete?: () => void;
+  deleting?: boolean;
 }
 
-function VoiceRow({ voice, kind, selected, previewing, previewLoading, onSelect, onPreview }: VoiceRowProps) {
+function VoiceRow({ voice, kind, selected, previewing, previewLoading, onSelect, onPreview, onDelete, deleting = false }: VoiceRowProps) {
+  const showActions = previewing || previewLoading || deleting;
   return (
     <div className={`group relative flex h-13 w-full items-center rounded-[14px] border-2 transition-colors ${selected ? "border-primary bg-secondary shadow-[2px_2px_0_0_var(--sticker-shadow)]" : "border-transparent hover:border-border hover:bg-background"}`}>
       <button type="button" className="grid min-w-0 flex-1 grid-cols-[38px_1fr] items-center gap-3 rounded-[12px] px-3 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset" onClick={onSelect} aria-pressed={selected}>
@@ -43,14 +47,27 @@ function VoiceRow({ voice, kind, selected, previewing, previewLoading, onSelect,
         )}
         <span className="min-w-0"><strong className="block truncate text-[15px] font-bold text-foreground">{voice.name}</strong><small className="block text-[12px] font-medium text-muted-foreground">{kind}</small></span>
       </button>
-      <button
-        type="button"
-        onClick={onPreview}
-        aria-label={previewing ? `Stop ${voice.name} preview` : `Play ${voice.name} preview`}
-        className={`mr-2 grid size-8 shrink-0 place-items-center rounded-full border-2 border-border bg-background text-foreground transition-[opacity,background-color,border-color] hover:border-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${previewing || previewLoading ? "opacity-100" : "opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"}`}
-      >
-        {previewLoading ? <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" /> : previewing ? <Pause size={13} weight="fill" aria-hidden="true" /> : <Play size={13} weight="fill" aria-hidden="true" />}
-      </button>
+      <div className={`mr-2 flex shrink-0 items-center gap-1.5 transition-opacity ${showActions ? "opacity-100" : "opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"}`}>
+        {onDelete ? (
+          <button
+            type="button"
+            onClick={onDelete}
+            disabled={deleting}
+            aria-label={`Delete ${voice.name} voice`}
+            className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-border bg-background text-muted-foreground transition-colors hover:border-coral hover:bg-coral/10 hover:text-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+          >
+            {deleting ? <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" /> : <Trash size={14} weight="regular" aria-hidden="true" />}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={onPreview}
+          aria-label={previewing ? `Stop ${voice.name} preview` : `Play ${voice.name} preview`}
+          className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-border bg-background text-foreground transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {previewLoading ? <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" /> : previewing ? <Pause size={13} weight="fill" aria-hidden="true" /> : <Play size={13} weight="fill" aria-hidden="true" />}
+        </button>
+      </div>
     </div>
   );
 }
@@ -67,11 +84,13 @@ export function VoiceLibrary({
   onVoiceNameChange,
   onVoiceFileChange,
   onSubmit,
+  onDeleteVoice,
   onPreviewError,
 }: VoiceLibraryProps) {
   const [query, setQuery] = useState("");
   const [previewingId, setPreviewingId] = useState<string | null>(null);
   const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [previewUrls] = useState(() => new Map<string, string>());
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewTokenRef = useRef(0);
@@ -93,6 +112,31 @@ export function VoiceLibrary({
       urls.clear();
     };
   }, [previewUrls]);
+
+  async function deleteVoice(voice: Pick<Voice, "id" | "name">) {
+    if (previewingId === voice.id || loadingPreviewId === voice.id) {
+      const audio = previewAudioRef.current;
+      previewAudioRef.current = null;
+      previewTokenRef.current += 1;
+      if (audio) {
+        audio.pause();
+        releaseAudioPlayback(audio);
+      }
+      setPreviewingId(null);
+      setLoadingPreviewId(null);
+    }
+    const cachedUrl = previewUrls.get(voice.id);
+    if (cachedUrl) {
+      URL.revokeObjectURL(cachedUrl);
+      previewUrls.delete(voice.id);
+    }
+    setDeletingId(voice.id);
+    try {
+      await onDeleteVoice(voice.id);
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   async function togglePreview(voice: Pick<Voice, "id" | "name">) {
     const current = previewAudioRef.current;
@@ -211,6 +255,8 @@ export function VoiceLibrary({
               previewLoading={loadingPreviewId === voice.id}
               onSelect={() => onSelectedVoiceChange(voice.id)}
               onPreview={() => void togglePreview(voice)}
+              onDelete={() => void deleteVoice(voice)}
+              deleting={deletingId === voice.id}
             />
           ))}
           {visiblePresets.map((voice) => (
