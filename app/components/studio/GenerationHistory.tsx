@@ -1,4 +1,4 @@
-import { DownloadSimple, Pause, Play, Trash } from "@phosphor-icons/react";
+import { Check, Copy, DownloadSimple, Pause, Play, Trash } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { claimAudioPlayback, releaseAudioPlayback } from "./audio-playback";
@@ -20,6 +20,7 @@ function RenderItem({ generation, onDelete }: { generation: Generation; onDelete
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
   const bars = Array.from({ length: 32 }, (_, index) => 22 + ((index * 37 + generation.id.length * 9) % 72));
@@ -54,6 +55,16 @@ function RenderItem({ generation, onDelete }: { generation: Generation; onDelete
     }
   }
 
+  async function copyText() {
+    try {
+      await navigator.clipboard.writeText(generation.text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard access can be blocked by the browser.
+    }
+  }
+
   function seek(event: MouseEvent<HTMLDivElement>) {
     const audio = audioRef.current;
     if (!audio) return;
@@ -68,7 +79,13 @@ function RenderItem({ generation, onDelete }: { generation: Generation; onDelete
   return (
     <li className={`grid items-center gap-4 rounded-[18px] border-2 border-border bg-card p-4 shadow-[0_5px_0_0_var(--sticker-shadow)] transition-colors md:grid-cols-[minmax(0,1fr)_376px] ${isPlaying ? "border-primary bg-secondary/60" : ""}`}>
       <div className="min-w-0">
-        <div className="flex items-baseline justify-between gap-3 text-[15px]"><strong className="truncate font-bold">{generation.voiceName}</strong><time className="shrink-0 font-mono text-[12px] text-muted-foreground" dateTime={new Date(generation.createdAt).toISOString()}>{formatDate(generation.createdAt)}</time></div>
+        <div className="flex items-baseline justify-between gap-3 text-[15px]">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <strong className="truncate font-bold">{generation.voiceName}</strong>
+            <button type="button" onClick={() => void copyText()} className="grid size-6 shrink-0 place-items-center rounded-[8px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Copy ${generation.voiceName} text`} title={copied ? "Copied!" : "Copy text"}>{copied ? <Check size={14} weight="bold" aria-hidden="true" /> : <Copy size={14} weight="regular" aria-hidden="true" />}</button>
+          </div>
+          <time className="shrink-0 font-mono text-[12px] text-muted-foreground" dateTime={new Date(generation.createdAt).toISOString()}>{formatDate(generation.createdAt)}</time>
+        </div>
         <p className="mt-1.5 line-clamp-2 text-[14px] text-muted-foreground">{generation.text}</p>
       </div>
       <div className="flex items-center gap-3">

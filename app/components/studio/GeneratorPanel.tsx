@@ -3,14 +3,18 @@ import { Waveform } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { YappyPet } from "../YappyPet";
+import { LatestAudio } from "./LatestAudio";
+import type { Generation } from "./types";
 
 interface GeneratorPanelProps {
   text: string;
   isLoading: boolean;
   isGenerating: boolean;
   selectedVoiceName: string;
+  latestAudio: Generation | null;
   onTextChange: (text: string) => void;
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
+  onDeleteLatest: (id: string) => Promise<void>;
 }
 
 const BAR_COLORS = ["bg-primary", "bg-gold", "bg-coral"];
@@ -20,8 +24,10 @@ export function GeneratorPanel({
   isLoading,
   isGenerating,
   selectedVoiceName,
+  latestAudio,
   onTextChange,
   onSubmit,
+  onDeleteLatest,
 }: GeneratorPanelProps) {
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const bubbleCopy = isGenerating
@@ -80,6 +86,8 @@ export function GeneratorPanel({
             <span className="font-mono tabular-nums">{text.length.toLocaleString()} / 50,000</span>
           </div>
         </div>
+
+        {latestAudio ? <LatestAudio key={latestAudio.id} generation={latestAudio} onDelete={onDeleteLatest} /> : null}
 
         <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2 text-[14px] text-muted-foreground">

@@ -16,6 +16,7 @@ export default function TtsStudio() {
   const [voices, setVoices] = useState<Voice[]>([]);
   const [presets, setPresets] = useState<PresetVoice[]>([]);
   const [generations, setGenerations] = useState<Generation[]>([]);
+  const [latestAudio, setLatestAudio] = useState<Generation | null>(null);
   const [selectedVoiceId, setSelectedVoiceId] = useState("");
   const [voiceName, setVoiceName] = useState("");
   const [voiceFile, setVoiceFile] = useState<File | null>(null);
@@ -144,6 +145,7 @@ export default function TtsStudio() {
         body: JSON.stringify({ text, voiceId: selectedVoiceId }),
       });
       setGenerations((current) => [result.generation, ...current]);
+      setLatestAudio(result.generation);
       setNotice("Audio fetched and saved to your local history.");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not generate audio.");
@@ -182,6 +184,7 @@ export default function TtsStudio() {
         throw new Error(body?.error ?? "Could not delete this render.");
       }
       setGenerations((current) => current.filter((generation) => generation.id !== id));
+      setLatestAudio((current) => (current?.id === id ? null : current));
       setNotice("Render dropped from recent history.");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not delete this render.");
@@ -202,8 +205,10 @@ export default function TtsStudio() {
               isLoading={isLoading}
               isGenerating={isGenerating}
               selectedVoiceName={selectedVoiceName}
+              latestAudio={latestAudio}
               onTextChange={setText}
               onSubmit={handleGenerateSubmit}
+              onDeleteLatest={handleDeleteGeneration}
             />
             <StudioFeedback error={error} notice={notice} />
             <GenerationHistory generations={generations} onDelete={handleDeleteGeneration} />
