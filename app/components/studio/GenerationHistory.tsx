@@ -54,7 +54,7 @@ function RenderItem({ generation }: { generation: Generation }) {
       </div>
       <div className="flex items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[14px] border border-border bg-background p-2">
-          <button type="button" className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-cocoa bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95" onClick={togglePlayback} aria-label={isPlaying ? "Pause" : "Play"}>{isPlaying ? <Pause size={12} weight="fill" /> : <Play size={12} weight="fill" />}</button>
+          <button type="button" className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_2px_0_0_var(--button-shadow)] transition-[transform,filter,box-shadow] hover:scale-105 hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-px active:shadow-none" onClick={togglePlayback} aria-label={isPlaying ? "Pause" : "Play"}>{isPlaying ? <Pause size={12} weight="fill" /> : <Play size={12} weight="fill" />}</button>
           <span className="w-9 shrink-0 font-mono text-[12px] text-muted-foreground">{formatTime(duration * progress)}</span>
           <div className="flex h-7.5 min-w-0 flex-1 cursor-pointer items-center gap-0 overflow-hidden sm:gap-0.5" onClick={seek} aria-label="Seek audio">
             {bars.map((height, index) => (
