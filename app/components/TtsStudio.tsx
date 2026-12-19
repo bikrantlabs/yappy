@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
+import gsap from "gsap";
 import { GeneratorPanel } from "./studio/GeneratorPanel";
 import { GenerationHistory } from "./studio/GenerationHistory";
 import { StudioFeedback } from "./studio/StudioFeedback";
@@ -11,6 +12,7 @@ import type { Generation, PresetVoice, Voice } from "./studio/types";
 import { VoiceLibrary } from "./studio/VoiceLibrary";
 
 export default function TtsStudio() {
+  const studioRef = useRef<HTMLElement>(null);
   const [voices, setVoices] = useState<Voice[]>([]);
   const [presets, setPresets] = useState<PresetVoice[]>([]);
   const [generations, setGenerations] = useState<Generation[]>([]);
@@ -23,6 +25,40 @@ export default function TtsStudio() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const root = studioRef.current;
+    if (!root || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const context = gsap.context(() => {
+      const entrance = gsap.timeline({ defaults: { ease: "power3.out" } });
+      entrance
+        .from("[data-studio-header]", { y: 12, opacity: 0, duration: 0.42 })
+        .from("[data-studio-main]", { y: 16, opacity: 0, duration: 0.52 }, "-=0.2");
+    }, root);
+
+    return () => context.revert();
+  }, []);
+
+  useEffect(() => {
+    const root = studioRef.current;
+    if (!root) return;
+    const bars = gsap.utils.toArray<HTMLElement>(".render-waveform > span", root);
+    if (!isGenerating || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      gsap.set(bars, { clearProps: "transform" });
+      return;
+    }
+
+    const pulse = gsap.to(bars, {
+      scaleY: 0.2,
+      duration: 0.46,
+      ease: "sine.inOut",
+      repeat: -1,
+      yoyo: true,
+      stagger: { each: 0.028, from: "center" },
+    });
+    return () => { pulse.kill(); };
+  }, [isGenerating]);
 
   async function refreshLibrary() {
     const [voiceData, generationData] = await Promise.all([
@@ -79,7 +115,7 @@ export default function TtsStudio() {
       setVoiceName("");
       setVoiceFile(null);
       form.reset();
-      setNotice(`Saved “${result.voice.name}” for future sessions.`);
+      setNotice(`Saved “${result.voice.name}” to the kennel.`);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not save this voice.");
     } finally {
@@ -99,7 +135,7 @@ export default function TtsStudio() {
         body: JSON.stringify({ text, voiceId: selectedVoiceId }),
       });
       setGenerations((current) => [result.generation, ...current]);
-      setNotice("Audio generated and saved to your local history.");
+      setNotice("Audio fetched and saved to your local history.");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not generate audio.");
     } finally {
@@ -110,13 +146,15 @@ export default function TtsStudio() {
   const selectedVoiceName = [...voices, ...presets].find((voice) => voice.id === selectedVoiceId)?.name ?? "No voice";
 
   return (
-    <main className="min-h-dvh w-full bg-[#f3f0e9] text-[#1b1a17] transition-colors dark:bg-[#0d0d0c] dark:text-[#f1eee7]">
+    <main id="top" ref={studioRef} className="relative isolate min-h-dvh w-full overflow-hidden bg-background text-foreground transition-colors">
+      <div aria-hidden="true" className="paw-backdrop pointer-events-none absolute inset-0 -z-10 opacity-60 dark:opacity-45" />
       <div className="mx-auto max-w-280 px-6 pb-16 pt-7">
-        <StudioHeader isGenerating={isGenerating} />
-        <div className="grid items-start lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="min-w-0 lg:border-r lg:border-[#e3ded2] lg:pr-8 dark:lg:border-[#2d2b26]">
+        <div data-studio-header><StudioHeader isLoading={isLoading} isGenerating={isGenerating} /></div>
+        <div data-studio-main className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0">
             <GeneratorPanel
               text={text}
+              isLoading={isLoading}
               isGenerating={isGenerating}
               selectedVoiceName={selectedVoiceName}
               onTextChange={setText}

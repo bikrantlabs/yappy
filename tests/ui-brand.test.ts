@@ -32,4 +32,26 @@ describe("Yappy lightweight brand contract", () => {
     expect(css).toContain("--background: #1a1210");
     expect(css).toContain(".paw-backdrop");
   });
+
+  it("uses a paw-print page backdrop and larger pointer-following mascot", async () => {
+    const studio = await source("TtsStudio.tsx");
+    const generator = await source("studio/GeneratorPanel.tsx");
+    expect(studio).toContain("paw-backdrop");
+    expect(studio).toContain("pointer-events-none");
+    expect(generator).toContain("size={112}");
+    expect(generator).toContain("Sniffing out the right words");
+    expect(generator).toContain("Fetch audio");
+  });
+
+  it("removes the old cobalt palette from the re-themed studio chrome", async () => {
+    const files = [
+      "TtsStudio.tsx",
+      "studio/StudioHeader.tsx",
+      "studio/GeneratorPanel.tsx",
+      "studio/ThemeToggle.tsx",
+    ];
+    for (const file of files) {
+      expect(await source(file)).not.toMatch(/#1f4fe0|#5b86ff/);
+    }
+  });
 });
