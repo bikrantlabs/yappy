@@ -36,11 +36,23 @@ async function readRequestBodyWithinLimit(request: Request, byteLimit: number): 
 
 function errorResponse(error: unknown): Response {
   if (error instanceof TtsServiceError) {
-    getAppLogger().warn({ event: "api_request_failed", errorCode: error.code, status: error.status });
+    getAppLogger().warn({
+      event: "api_request_failed",
+      errorCode: error.code,
+      status: error.status,
+      errorMessage: error.message,
+    });
     return Response.json({ error: error.message, code: error.code }, { status: error.status });
   }
 
-  getAppLogger().error({ event: "api_request_failed", errorName: error instanceof Error ? error.name : "unknown" });
+  const details = error instanceof Error ? error : undefined;
+  getAppLogger().error({
+    event: "api_request_failed",
+    errorName: details?.name ?? "unknown",
+    errorMessage: details?.message,
+    errorStack: details?.stack?.split("\n").slice(0, 6).join(" | "),
+    ...(details && "code" in details ? { causeCode: String((details as { code?: unknown }).code) } : {}),
+  });
   return Response.json({ error: "The request could not be completed." }, { status: 500 });
 }
 
@@ -126,9 +138,71 @@ export function createTtsApi(service: TtsService) {
       }
     },
 
+    async deleteVoice(id: string): Promise<Response> {
+      try {
+        service.deleteVoice(id);
+        getAppLogger().info({ event: "voice_deleted", voiceId: id });
+        return new Response(null, { status: 204 });
+      } catch (error) {
+        return errorResponse(error);
+      }
+    },
+
+    async postVoicePreview(request: Request): Promise<Response> {
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return Response.json({ error: "Request body must be valid JSON." }, { status: 400 });
+      }
+      if (typeof body !== "object" || body === null || typeof (body as { voiceId?: unknown }).voiceId !== "string") {
+        return Response.json({ error: "Choose a saved voice to preview." }, { status: 400 });
+      }
+
+      const voiceId = (body as { voiceId: string }).voiceId;
+      const startedAt = Date.now();
+      getAppLogger().info({ event: "voice_preview_requested", voiceId });
+      try {
+        const preview = await service.previewVoice(voiceId);
+        getAppLogger().info({
+          event: "voice_preview_served",
+          voiceId,
+          cached: preview.cached,
+          bytes: preview.bytes.byteLength,
+          durationMs: Date.now() - startedAt,
+        });
+        return new Response(new Uint8Array(preview.bytes), {
+          status: 200,
+          headers: {
+            "Content-Type": preview.mimeType,
+            "Cache-Control": "no-store",
+          },
+        });
+      } catch (error) {
+        getAppLogger().error({
+          event: "voice_preview_failed",
+          voiceId,
+          durationMs: Date.now() - startedAt,
+          errorName: error instanceof Error ? error.name : "unknown",
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
+        return errorResponse(error);
+      }
+    },
+
     async getGenerations(): Promise<Response> {
       try {
         return Response.json({ generations: service.listGenerations().map(publicGeneration) });
+      } catch (error) {
+        return errorResponse(error);
+      }
+    },
+
+    async deleteGeneration(id: string): Promise<Response> {
+      try {
+        service.deleteGeneration(id);
+        getAppLogger().info({ event: "generation_deleted", generationId: id });
+        return new Response(null, { status: 204 });
       } catch (error) {
         return errorResponse(error);
       }
@@ -155,6 +229,8 @@ export function createTtsApi(service: TtsService) {
         const generation = await service.generate({
           text: (body as { text: string }).text,
           voiceId: (body as { voiceId: string }).voiceId,
+          temperature: (body as { temperature?: number }).temperature,
+          noiseClamp: (body as { noiseClamp?: number }).noiseClamp,
         });
         getAppLogger().info({ event: "audio_generated", generationId: generation.id, voiceId: generation.voiceId });
         return Response.json({ generation: publicGeneration(generation) }, { status: 201 });

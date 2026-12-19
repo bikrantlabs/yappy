@@ -115,8 +115,69 @@ describe("Pocket TTS API handlers", () => {
     }));
     expect(unknownVoice.status).toBe(404);
 
+    const badTemperature = await api.postGeneration(new Request("http://localhost/api/generations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "Hello", voiceId: "preset:alba", temperature: 5 }),
+    }));
+    expect(badTemperature.status).toBe(400);
+
+    const badNoiseClamp = await api.postGeneration(new Request("http://localhost/api/generations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "Hello", voiceId: "preset:alba", noiseClamp: -1 }),
+    }));
+    expect(badNoiseClamp.status).toBe(400);
+
     const unknownAudio = await api.getAudio("../../etc/passwd");
     expect(unknownAudio.status).toBe(404);
+  });
+
+  it("previews voices without saving history and deletes renders", async () => {
+    const api = makeApi();
+    const generationResponse = await api.postGeneration(new Request("http://localhost/api/generations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "Delete me.", voiceId: "preset:alba" }),
+    }));
+    const generationBody = await generationResponse.json() as { generation: { id: string } };
+
+    const preview = await api.postVoicePreview(new Request("http://localhost/api/voices/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ voiceId: "preset:alba" }),
+    }));
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get("content-type")).toBe("audio/wav");
+    expect(Buffer.from(await preview.arrayBuffer()).toString()).toBe("generated-wave");
+
+    const invalidPreview = await api.postVoicePreview(new Request("http://localhost/api/voices/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    }));
+    expect(invalidPreview.status).toBe(400);
+
+    const deleted = await api.deleteGeneration(generationBody.generation.id);
+    expect(deleted.status).toBe(204);
+    const remaining = await api.getGenerations();
+    expect((await remaining.json() as { generations: unknown[] }).generations).toHaveLength(0);
+    expect((await api.deleteGeneration("missing")).status).toBe(404);
+  });
+
+  it("deletes uploaded voices but refuses preset voices", async () => {
+    const api = makeApi();
+    const upload = await api.postVoice(new Request("http://localhost/api/voices", {
+      method: "POST",
+      body: voiceForm(),
+    }));
+    const uploadBody = await upload.json() as { voice: { id: string } };
+
+    expect((await api.deleteVoice(uploadBody.voice.id)).status).toBe(204);
+    const voiceList = await api.getVoices();
+    expect((await voiceList.json() as { voices: unknown[] }).voices).toHaveLength(0);
+    expect((await api.deleteVoice("preset:alba")).status).toBe(400);
+    expect((await api.deleteVoice("missing")).status).toBe(404);
   });
 
   it("rejects an oversized streaming multipart body even without Content-Length", async () => {

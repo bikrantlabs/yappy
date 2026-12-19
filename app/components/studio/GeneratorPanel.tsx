@@ -3,14 +3,18 @@ import { Waveform } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { YappyPet } from "../YappyPet";
+import { LatestAudio } from "./LatestAudio";
+import type { Generation } from "./types";
 
 interface GeneratorPanelProps {
   text: string;
   isLoading: boolean;
   isGenerating: boolean;
   selectedVoiceName: string;
+  latestAudio: Generation | null;
   onTextChange: (text: string) => void;
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
+  onDeleteLatest: (id: string) => Promise<void>;
 }
 
 const BAR_COLORS = ["bg-primary", "bg-gold", "bg-coral"];
@@ -20,8 +24,10 @@ export function GeneratorPanel({
   isLoading,
   isGenerating,
   selectedVoiceName,
+  latestAudio,
   onTextChange,
   onSubmit,
+  onDeleteLatest,
 }: GeneratorPanelProps) {
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const bubbleCopy = isGenerating
@@ -61,7 +67,7 @@ export function GeneratorPanel({
         <div className="overflow-hidden rounded-[18px] border-2 border-border bg-background transition-[border-color,box-shadow] focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
           <Textarea
             id="speech-text"
-            className="min-h-47.5 resize-y rounded-none border-0 bg-transparent px-4 py-4 text-[15px] leading-[1.6] text-foreground shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0 dark:bg-transparent"
+            className="max-h-80 min-h-47.5 resize-y overflow-y-auto rounded-none border-0 bg-transparent px-4 py-4 text-[18px] leading-[1.6] text-foreground shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0 dark:bg-transparent"
             value={text}
             onChange={(event) => onTextChange(event.currentTarget.value)}
             maxLength={50_000}
@@ -81,6 +87,8 @@ export function GeneratorPanel({
           </div>
         </div>
 
+        {latestAudio ? <LatestAudio key={latestAudio.id} generation={latestAudio} onDelete={onDeleteLatest} /> : null}
+
         <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2 text-[14px] text-muted-foreground">
             <Waveform size={16} weight="bold" aria-hidden="true" />
@@ -89,7 +97,7 @@ export function GeneratorPanel({
             </span>
           </div>
           <Button
-            className="h-12 w-full min-w-45 gap-3 rounded-[16px] border-2 border-cocoa bg-primary px-5 text-[15px] font-bold text-primary-foreground shadow-[0_4px_0_0_var(--button-shadow)] transition-[transform,box-shadow,filter] hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none disabled:opacity-100 sm:w-auto"
+            className="h-12 w-full min-w-45 gap-3 rounded-[16px] border-2 border-[#145f69] bg-[#1d7a86] px-5 text-[15px] font-bold text-white transition-colors hover:bg-[#176c77] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:bg-[#145f69] disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground sm:w-auto"
             type="submit"
             disabled={isLoading || isGenerating || selectedVoiceName === "No voice" || !text.trim()}
           >

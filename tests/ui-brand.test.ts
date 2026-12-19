@@ -83,7 +83,7 @@ describe("Yappy lightweight brand contract", () => {
     const dialog = await source("studio/AddVoiceDialog.tsx");
     const history = await source("studio/GenerationHistory.tsx");
     const feedback = await source("studio/StudioFeedback.tsx");
-    expect(library).toContain("HeartTag");
+    expect(library).not.toContain("HeartTag");
     expect(dialog).toContain("Add a voice to the kennel");
     expect(history).toContain("curl up here");
     expect(history).toContain("DogBedIllustration");

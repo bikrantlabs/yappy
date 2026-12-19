@@ -77,6 +77,7 @@ describe("Pocket TTS service", () => {
     const generateCall = runCommand.mock.calls.find((call) => call[1][0] === "generate");
 
     expect(generateCall?.[1]).toContain(voice.tensorPath);
+    expect(generateCall?.[1]).toEqual(expect.arrayContaining(["--temperature", "0.3", "--noise-clamp", "1"]));
     expect(existsSync(generation.outputPath)).toBe(true);
     expect(service.getGenerationAudioPath(generation.id)).toBe(generation.outputPath);
     expect(service.listGenerations()).toEqual([generation]);
@@ -84,6 +85,22 @@ describe("Pocket TTS service", () => {
     const reopened = createTtsService({ dataDir, cliPath: "/test/pocket-tts", runCommand: makeRunner() });
     closeServices.push(() => reopened.close());
     expect(reopened.listGenerations()).toEqual([generation]);
+  });
+
+  it("passes custom temperature and noise clamp to Pocket TTS and rejects out-of-range values", async () => {
+    const runCommand = vi.fn(makeRunner());
+    const { service } = makeService(makeTemporaryDirectory(), runCommand);
+
+    await service.generate({ text: "Custom settings.", voiceId: "preset:alba", temperature: 0.7, noiseClamp: 0.5 });
+    const generateCall = runCommand.mock.calls.find((call) => call[1][0] === "generate");
+    expect(generateCall?.[1]).toEqual(expect.arrayContaining(["--temperature", "0.7", "--noise-clamp", "0.5"]));
+
+    runCommand.mockClear();
+    await expect(service.generate({ text: "Too hot", voiceId: "preset:alba", temperature: 2.5 }))
+      .rejects.toMatchObject({ status: 400 });
+    await expect(service.generate({ text: "Too clamped", voiceId: "preset:alba", noiseClamp: -1 }))
+      .rejects.toMatchObject({ status: 400 });
+    expect(runCommand).not.toHaveBeenCalled();
   });
 
   it("generates with Pocket TTS preset voices by their built-in names", async () => {
@@ -195,6 +212,44 @@ describe("Pocket TTS service", () => {
     await expect(service.generate({ text: "Hello", voiceId: voice.id })).rejects.toMatchObject({ status: 502 });
     expect(service.listGenerations()).toEqual([]);
     expect(readdirSync(join(dataDir, "outputs"))).toEqual([]);
+  });
+
+  it("previews a voice without saving history and deletes a render with its audio file", async () => {
+    const runCommand = vi.fn(makeRunner());
+    const { dataDir, service } = makeService(makeTemporaryDirectory(), runCommand);
+    const voice = await service.addVoice(audioUpload());
+
+    const preview = await service.previewVoice(voice.id);
+    expect(Buffer.from(preview.bytes).toString()).toBe("wave-audio");
+    expect(preview.mimeType).toBe("audio/wav");
+    expect(preview.cached).toBe(false);
+    const cachedPreview = await service.previewVoice(voice.id);
+    expect(cachedPreview.cached).toBe(true);
+    expect(Buffer.from(cachedPreview.bytes).toString()).toBe("wave-audio");
+    expect(service.listGenerations()).toEqual([]);
+    expect(readdirSync(join(dataDir, "previews"))).toHaveLength(1);
+    expect(existsSync(join(dataDir, "outputs")) ? readdirSync(join(dataDir, "outputs")) : []).toEqual([]);
+    expect(runCommand.mock.calls.some((call) => call[1].includes("Hi! I'm My reference voice. This is what I sound like."))).toBe(true);
+    expect(runCommand.mock.calls.filter((call) => call[1].includes("Hi! I'm My reference voice. This is what I sound like."))).toHaveLength(1);
+
+    const generation = await service.generate({ text: "Delete me.", voiceId: voice.id });
+    service.deleteGeneration(generation.id);
+    expect(service.listGenerations()).toEqual([]);
+    expect(existsSync(generation.outputPath)).toBe(false);
+    expect(() => service.deleteGeneration("missing")).toThrowError(/could not be found/i);
+  });
+
+  it("deletes uploaded voices with their files and previews but rejects presets", async () => {
+    const { dataDir, service } = makeService();
+    const voice = await service.addVoice(audioUpload());
+    await service.previewVoice(voice.id);
+
+    service.deleteVoice(voice.id);
+    expect(service.listVoices()).toEqual([]);
+    expect(readdirSync(join(dataDir, "voices"))).toEqual([]);
+    expect(readdirSync(join(dataDir, "previews"))).toEqual([]);
+    expect(() => service.deleteVoice("preset:alba")).toThrowError(/Preset voices cannot be deleted/);
+    expect(() => service.deleteVoice("missing")).toThrowError(/could not be found/);
   });
 
   it("rejects history paths that do not resolve from a stored generation ID", () => {

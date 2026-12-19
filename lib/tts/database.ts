@@ -49,7 +49,7 @@ export function openDatabase(dataDir: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS generations (
       id TEXT PRIMARY KEY,
       text TEXT NOT NULL,
-      voice_id TEXT NOT NULL REFERENCES voices(id),
+      voice_id TEXT NOT NULL,
       voice_name TEXT NOT NULL,
       output_path TEXT NOT NULL,
       created_at INTEGER NOT NULL
@@ -58,6 +58,32 @@ export function openDatabase(dataDir: string): DatabaseSync {
     CREATE INDEX IF NOT EXISTS generations_created_at_idx
       ON generations(created_at DESC);
   `);
+
+  // Older databases tied generations to voices with a foreign key; drop it so
+  // deleting an uploaded voice keeps its already-generated renders playable.
+  const generationsSchema = database
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'generations'")
+    .get() as { sql?: string } | undefined;
+  if (generationsSchema?.sql?.includes("REFERENCES")) {
+    database.exec(`
+      PRAGMA foreign_keys = OFF;
+      ALTER TABLE generations RENAME TO generations_legacy;
+      DROP INDEX IF EXISTS generations_created_at_idx;
+      CREATE TABLE generations (
+        id TEXT PRIMARY KEY,
+        text TEXT NOT NULL,
+        voice_id TEXT NOT NULL,
+        voice_name TEXT NOT NULL,
+        output_path TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      INSERT INTO generations (id, text, voice_id, voice_name, output_path, created_at)
+        SELECT id, text, voice_id, voice_name, output_path, created_at FROM generations_legacy;
+      DROP TABLE generations_legacy;
+      CREATE INDEX IF NOT EXISTS generations_created_at_idx ON generations(created_at DESC);
+      PRAGMA foreign_keys = ON;
+    `);
+  }
   const addPresetVoice = database.prepare(
     `INSERT OR IGNORE INTO voices (id, name, source_path, tensor_path, created_at)
      VALUES (?, ?, ?, ?, 0)`,
@@ -70,6 +96,11 @@ export function openDatabase(dataDir: string): DatabaseSync {
   }
 
   return database;
+}
+
+export function deleteVoice(database: DatabaseSync, id: string): boolean {
+  const result = database.prepare(`DELETE FROM voices WHERE id = ?`).run(id);
+  return Number(result.changes) > 0;
 }
 
 export function insertVoice(database: DatabaseSync, voice: VoiceRecord): void {
@@ -142,4 +173,9 @@ export function findGeneration(
        FROM generations WHERE id = ?`,
     )
     .get(id) as unknown as GenerationRecord | undefined;
+}
+
+export function deleteGeneration(database: DatabaseSync, id: string): boolean {
+  const result = database.prepare(`DELETE FROM generations WHERE id = ?`).run(id);
+  return Number(result.changes) > 0;
 }
