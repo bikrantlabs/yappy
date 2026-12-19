@@ -31,21 +31,21 @@ export function AddVoiceDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogTrigger render={<Button variant="outline" className="h-9 shrink-0 gap-2 rounded-[10px] px-3 text-[13px] dark:border-white/12 dark:bg-[#151513] dark:text-[#f1eee7] dark:hover:bg-[#1d1d1a]" />}>
+      <DialogTrigger render={<Button variant="outline" className="h-9 shrink-0 gap-1.5 rounded-[12px] border-2 border-border bg-secondary px-2.5 text-[12px] font-semibold text-secondary-foreground shadow-[0_3px_0_0_var(--sticker-shadow)] hover:border-primary hover:bg-background dark:border-border dark:bg-secondary dark:text-secondary-foreground dark:hover:bg-background" />}>
         <Plus size={16} weight="regular" />
         Add voice
       </DialogTrigger>
-      <DialogContent className="rounded-[14px] p-5 dark:border dark:border-white/10 dark:bg-[#151513] dark:text-[#f1eee7]">
+      <DialogContent className="rounded-[22px] border-2 border-border bg-card p-5 text-card-foreground shadow-[0_10px_0_0_var(--sticker-shadow)]">
         <DialogHeader>
-          <DialogTitle>Add a voice</DialogTitle>
-          <DialogDescription className="dark:text-[#8e897d]">Upload a WAV or MP3 reference saved privately on this Mac.</DialogDescription>
+          <DialogTitle className="text-[17px] font-bold">Add a voice to the kennel</DialogTitle>
+          <DialogDescription className="text-muted-foreground">Upload a WAV or MP3 reference saved privately on this Mac.</DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={handleSubmit}>
           <div className="grid gap-2">
-            <label className="text-[13px] font-medium" htmlFor="voice-name">Voice name</label>
+            <label className="text-[13px] font-semibold" htmlFor="voice-name">Voice name</label>
             <Input
               id="voice-name"
-              className="h-11 rounded-[10px] border-[#e3ded2] bg-[#faf8f4] px-3 text-[14px] dark:border-white/10 dark:bg-[#10110f] dark:text-[#f1eee7]"
+              className="h-11 rounded-[14px] border-2 border-border bg-background px-3 text-[14px] text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20 dark:bg-background"
               value={voiceName}
               onChange={(event) => onVoiceNameChange(event.currentTarget.value)}
               maxLength={80}
@@ -53,16 +53,16 @@ export function AddVoiceDialog({
             />
           </div>
           <div className="grid gap-2">
-            <label className="text-[13px] font-medium" htmlFor="voice-file">Reference audio</label>
-            <label className="grid min-h-14 grid-cols-[20px_1fr_16px] items-center gap-2 rounded-[10px] border border-dashed border-[#bbb8ad] px-3 text-[13px] text-[#7b776c] cursor-pointer dark:border-white/15 dark:bg-[#10110f] dark:text-[#8e897d]" htmlFor="voice-file">
+            <label className="text-[13px] font-semibold" htmlFor="voice-file">Reference audio</label>
+            <label className="grid min-h-14 grid-cols-[20px_1fr_16px] items-center gap-2 rounded-[14px] border-2 border-dashed border-border bg-background px-3 text-[13px] font-medium text-muted-foreground cursor-pointer transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20" htmlFor="voice-file">
               <UploadSimple size={16} weight="regular" aria-hidden="true" />
               <span className="truncate">{voiceFile ? voiceFile.name : "Choose an audio file"}</span>
               <Plus size={16} weight="bold" aria-hidden="true" />
             </label>
             <input className="sr-only" id="voice-file" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" onChange={(event) => onVoiceFileChange(event.currentTarget.files?.[0] ?? null)} required />
           </div>
-          <p className="m-0 text-[12px] leading-4 text-[#7b776c] dark:text-[#8e897d]">Up to 25 MB. WAV or MP3 only.</p>
-          <Button type="submit" className="h-11 w-full rounded-[10px] bg-[#1b1a17] text-[#f3f0e9] dark:bg-[#232321] dark:text-[#f1eee7]" disabled={isUploading || !voiceName.trim() || !voiceFile}>{isUploading ? "Saving voice" : "Save voice"}</Button>
+          <p className="m-0 text-[12px] leading-4 text-muted-foreground">Up to 25 MB. WAV or MP3 only.</p>
+          <Button type="submit" className="h-11 w-full rounded-[14px] border-2 border-cocoa bg-primary text-[14px] font-bold text-primary-foreground shadow-[0_4px_0_0_var(--button-shadow)] transition-[transform,box-shadow,filter] hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none disabled:opacity-100" disabled={isUploading || !voiceName.trim() || !voiceFile}>{isUploading ? "Saving voice" : "Save voice"}</Button>
         </form>
       </DialogContent>
     </Dialog>

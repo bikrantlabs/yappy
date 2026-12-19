@@ -78,20 +78,26 @@ export function YappyPet({
   const root = useRef<SVGSVGElement>(null);
   const els = useRef<Record<string, SVGElement | null>>({});
   const r = (k: string) => (el: SVGElement | null) => {
+    // These callbacks run during React's commit phase to bind SVG nodes for the animation loop.
+    // eslint-disable-next-line react-hooks/refs
     els.current[k] = el;
   };
   const pokeRef = useRef(false);
   const hoverRef = useRef(false);
 
   const live = useRef({ analyser, level, speaking, thinking, happy, followPointer, mouthScale });
-  live.current = { analyser, level, speaking, thinking, happy, followPointer, mouthScale };
+  useEffect(() => {
+    live.current = { analyser, level, speaking, thinking, happy, followPointer, mouthScale };
+  }, [analyser, level, speaking, thinking, happy, followPointer, mouthScale]);
 
   useEffect(() => {
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion) return;
+
     const E = els.current;
     const set = (k: string, name: string, v: string | number) => E[k]?.setAttribute(name, String(v));
     const f = (n: number) => n.toFixed(2);
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const calm = reduce ? 0.3 : 1;
+    const calm = 1;
 
     const s = {
       mouth: 0, prevMouth: 0, shape: 0,
@@ -120,10 +126,33 @@ export function YappyPet({
     window.addEventListener("pointermove", onMove, { passive: true });
 
     let raf = 0;
-    let last = performance.now();
+    let inViewport = false;
+    let pageVisible = document.visibilityState === "visible";
+    const schedule = () => {
+      if (inViewport && pageVisible && raf === 0) raf = requestAnimationFrame(frame);
+    };
+    const cancelFrame = () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      inViewport = entry.isIntersecting;
+      if (inViewport) schedule();
+      else cancelFrame();
+    });
+    if (root.current) observer.observe(root.current);
+    const onVisibilityChange = () => {
+      pageVisible = document.visibilityState === "visible";
+      if (pageVisible) schedule();
+      else cancelFrame();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    let last = 0;
     let t = 0;
 
     const frame = (now: number) => {
+      raf = 0;
+      if (last === 0) last = now;
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
       t += dt;
@@ -305,12 +334,13 @@ export function YappyPet({
       set("think", "opacity", f(s.think));
       for (let i = 0; i < 3; i++) set(`dot${i}`, "opacity", f(s.think * (0.45 + 0.55 * Math.sin(t * 4 - i * 1.2))));
 
-      raf = requestAnimationFrame(frame);
+      schedule();
     };
-    raf = requestAnimationFrame(frame);
 
     return () => {
-      cancelAnimationFrame(raf);
+      cancelFrame();
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pointermove", onMove);
     };
   }, []);
