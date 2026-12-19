@@ -89,7 +89,7 @@ export function GeneratorPanel({
             </span>
           </div>
           <Button
-            className="h-12 w-full min-w-45 gap-3 rounded-[16px] border-2 border-cocoa bg-primary px-5 text-[15px] font-bold text-primary-foreground shadow-[0_4px_0_0_var(--button-shadow)] transition-[transform,box-shadow,filter] hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none disabled:opacity-100 sm:w-auto"
+            className="h-12 w-full min-w-45 gap-3 rounded-[16px] border-2 border-[#145f69] bg-[#1d7a86] px-5 text-[15px] font-bold text-white transition-colors hover:bg-[#176c77] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:bg-[#145f69] disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground sm:w-auto"
             type="submit"
             disabled={isLoading || isGenerating || selectedVoiceName === "No voice" || !text.trim()}
           >
