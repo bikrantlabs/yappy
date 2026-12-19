@@ -1,4 +1,4 @@
-import { CaretDown, SlidersHorizontal } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CaretDown, SlidersHorizontal } from "@phosphor-icons/react";
 import { NOISE_CLAMP_LIMITS, TEMPERATURE_LIMITS } from "@/lib/tts/settings";
 
 interface AdvancedControlsProps {
@@ -21,7 +21,27 @@ export function AdvancedControls({
         Advanced controls
         <CaretDown size={15} weight="bold" className="ml-auto text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
-      <div className="mt-3.5 grid gap-4 border-t-2 border-dashed border-border pt-3.5 sm:grid-cols-2">
+      <div className="mt-3.5 flex justify-end border-t-2 border-dashed border-border pt-2">
+        <button
+          type="button"
+          onClick={() => {
+            onTemperatureChange(String(TEMPERATURE_LIMITS.default));
+            onNoiseClampChange(String(NOISE_CLAMP_LIMITS.default));
+          }}
+          disabled={
+            Number(temperature) === TEMPERATURE_LIMITS.default &&
+            Number(noiseClamp) === NOISE_CLAMP_LIMITS.default &&
+            temperature.trim() !== "" &&
+            noiseClamp.trim() !== ""
+          }
+          className="flex items-center gap-1 rounded-[9px] px-2 py-1 text-[12px] font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
+          aria-label={`Reset advanced controls to defaults (temperature ${TEMPERATURE_LIMITS.default}, noise clamp ${NOISE_CLAMP_LIMITS.default})`}
+        >
+          <ArrowCounterClockwise size={13} weight="bold" aria-hidden="true" />
+          Reset
+        </button>
+      </div>
+      <div className="mt-2 grid gap-4 sm:grid-cols-2">
         <label className="grid gap-1.5 text-[13px] font-semibold text-foreground">
           Temperature
           <input
