@@ -22,4 +22,14 @@ describe("Yappy lightweight brand contract", () => {
 
     expect(header).toContain("Yappy");
   });
+
+  it("defines the doghouse palette tokens and paw backdrop", async () => {
+    const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+    expect(css).toContain("--primary: #2f9fae");
+    expect(css).toContain("--background: #fff7ec");
+    expect(css).toContain("--coral: #f07c72");
+    expect(css).toContain("--primary: #5fcbd3");
+    expect(css).toContain("--background: #1a1210");
+    expect(css).toContain(".paw-backdrop");
+  });
 });
