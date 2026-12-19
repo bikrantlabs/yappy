@@ -197,6 +197,25 @@ describe("Pocket TTS service", () => {
     expect(readdirSync(join(dataDir, "outputs"))).toEqual([]);
   });
 
+  it("previews a voice without saving history and deletes a render with its audio file", async () => {
+    const runCommand = vi.fn(makeRunner());
+    const { dataDir, service } = makeService(makeTemporaryDirectory(), runCommand);
+    const voice = await service.addVoice(audioUpload());
+
+    const preview = await service.previewVoice(voice.id);
+    expect(Buffer.from(preview.bytes).toString()).toBe("wave-audio");
+    expect(preview.mimeType).toBe("audio/wav");
+    expect(service.listGenerations()).toEqual([]);
+    expect(readdirSync(join(dataDir, "outputs"))).toEqual([]);
+    expect(runCommand.mock.calls.some((call) => call[1].includes("Hi! I'm My reference voice. This is what I sound like."))).toBe(true);
+
+    const generation = await service.generate({ text: "Delete me.", voiceId: voice.id });
+    service.deleteGeneration(generation.id);
+    expect(service.listGenerations()).toEqual([]);
+    expect(existsSync(generation.outputPath)).toBe(false);
+    expect(() => service.deleteGeneration("missing")).toThrowError(/could not be found/i);
+  });
+
   it("rejects history paths that do not resolve from a stored generation ID", () => {
     const { service } = makeService();
 

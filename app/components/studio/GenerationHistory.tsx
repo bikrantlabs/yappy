@@ -1,12 +1,14 @@
-import { DownloadSimple, Pause, Play } from "@phosphor-icons/react";
+import { DownloadSimple, Pause, Play, Trash } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 import type { MouseEvent } from "react";
+import { claimAudioPlayback, releaseAudioPlayback } from "./audio-playback";
 import { DogBedIllustration, PawPrint } from "./PetDecor";
 import { formatDate } from "./request-json";
 import type { Generation } from "./types";
 
 interface GenerationHistoryProps {
   generations: Generation[];
+  onDelete: (id: string) => Promise<void>;
 }
 
 function formatTime(seconds: number) {
@@ -14,9 +16,10 @@ function formatTime(seconds: number) {
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
 }
 
-function RenderItem({ generation }: { generation: Generation }) {
+function RenderItem({ generation, onDelete }: { generation: Generation; onDelete: (id: string) => Promise<void> }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
   const bars = Array.from({ length: 32 }, (_, index) => 22 + ((index * 37 + generation.id.length * 9) % 72));
@@ -31,8 +34,24 @@ function RenderItem({ generation }: { generation: Generation }) {
       return;
     }
 
+    claimAudioPlayback(audio);
     await audio.play();
     setIsPlaying(true);
+  }
+
+  async function handleDelete() {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      releaseAudioPlayback(audio);
+    }
+    setIsPlaying(false);
+    setIsDeleting(true);
+    try {
+      await onDelete(generation.id);
+    } finally {
+      setIsDeleting(false);
+    }
   }
 
   function seek(event: MouseEvent<HTMLDivElement>) {
@@ -63,6 +82,7 @@ function RenderItem({ generation }: { generation: Generation }) {
           </div>
           <span className="w-9 shrink-0 text-right font-mono text-[12px] text-muted-foreground">{formatTime(duration)}</span>
         </div>
+        <button type="button" disabled={isDeleting} className="grid size-11 shrink-0 place-items-center rounded-[14px] border-2 border-border text-muted-foreground transition-colors hover:border-coral hover:bg-coral/10 hover:text-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" onClick={handleDelete} aria-label={`Delete ${generation.voiceName} render`}><Trash size={18} weight="regular" /></button>
         <a className="grid size-11 shrink-0 place-items-center rounded-[14px] border-2 border-border text-muted-foreground transition-colors hover:border-primary hover:bg-secondary hover:text-foreground" href={generation.audioUrl} download={`yappy-${generation.id}.wav`} aria-label={`Download ${generation.voiceName} audio`}><DownloadSimple size={18} weight="regular" /></a>
       </div>
       <audio
@@ -75,13 +95,15 @@ function RenderItem({ generation }: { generation: Generation }) {
           const audio = event.currentTarget;
           setPosition(audio.duration ? audio.currentTime / audio.duration : 0);
         }}
-        onEnded={() => { setIsPlaying(false); setPosition(0); }}
+        onPlay={() => setIsPlaying(true)}
+        onPause={(event) => { setIsPlaying(false); releaseAudioPlayback(event.currentTarget); }}
+        onEnded={() => { setIsPlaying(false); setPosition(0); releaseAudioPlayback(audioRef.current!); }}
       />
     </li>
   );
 }
 
-export function GenerationHistory({ generations }: GenerationHistoryProps) {
+export function GenerationHistory({ generations, onDelete }: GenerationHistoryProps) {
   return (
     <section className="mt-6" aria-labelledby="history-heading">
       <h2 id="history-heading" className="flex items-center gap-2 text-[20px] font-bold tracking-[-0.015em]"><PawPrint size={18} className="text-primary" />Recent renders</h2>
@@ -91,12 +113,10 @@ export function GenerationHistory({ generations }: GenerationHistoryProps) {
           <p>Nothing fetched yet — your first render will curl up here.</p>
         </div>
       ) : (
-        <ol className="voice-scrollbar mt-3.5 grid max-h-[430px] gap-3 overflow-y-auto pr-2 pb-2"><RenderItems generations={generations} /></ol>
+        <ol className="voice-scrollbar mt-3.5 grid max-h-[430px] gap-3 overflow-y-auto pr-2 pb-2">
+          {generations.map((generation) => <RenderItem key={generation.id} generation={generation} onDelete={onDelete} />)}
+        </ol>
       )}
     </section>
   );
-}
-
-function RenderItems({ generations }: GenerationHistoryProps) {
-  return <>{generations.map((generation) => <RenderItem key={generation.id} generation={generation} />)}</>;
 }

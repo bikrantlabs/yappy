@@ -1,7 +1,7 @@
-import { existsSync, lstatSync, mkdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join, resolve, sep } from "node:path";
-import { findGeneration, findVoice, getDataDirectory, insertGeneration, insertVoice, listGenerations, listVoices, openDatabase } from "./database";
+import { deleteGeneration as deleteGenerationRecord, findGeneration, findVoice, getDataDirectory, insertGeneration, insertVoice, listGenerations, listVoices, openDatabase } from "./database";
 import { DEFAULT_TTS_TIMEOUT_MS, getPocketTtsPath, PocketTtsCommandError, runPocketTts } from "./runner";
 import type { PocketTtsRunner } from "./runner";
 import type { GenerationRecord, VoiceRecord } from "./types";
@@ -24,8 +24,10 @@ export interface CreateTtsServiceOptions {
 export interface TtsService {
   listVoices(): VoiceRecord[];
   addVoice(input: AddVoiceInput): Promise<VoiceRecord>;
+  previewVoice(voiceId: string): Promise<{ bytes: Uint8Array; mimeType: "audio/wav" }>;
   listGenerations(): GenerationRecord[];
   generate(input: { text: string; voiceId: string }): Promise<GenerationRecord>;
+  deleteGeneration(id: string): void;
   getGenerationAudioPath(id: string): string | undefined;
   close(): void;
 }
@@ -59,6 +61,47 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
   const cliPath = options.cliPath ?? getPocketTtsPath();
   const runCommand = options.runCommand ?? runPocketTts;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TTS_TIMEOUT_MS;
+
+  function requireSynthesizableVoice(voiceId: string): VoiceRecord {
+    const voice = findVoice(database, voiceId);
+    if (!voice) {
+      throw new TtsServiceError("That saved voice could not be found.", 404, "voice_not_found");
+    }
+    const presetVoice = voice.sourcePath.startsWith("preset:");
+    const tensorStats = !presetVoice && existsSync(voice.tensorPath) ? lstatSync(voice.tensorPath) : undefined;
+    if (!presetVoice && (!tensorStats?.isFile() || tensorStats.size === 0)) {
+      throw new TtsServiceError(
+        "This saved voice export is missing. Add the reference audio again to restore it.",
+        500,
+        "pocket_tts_failed",
+      );
+    }
+    return voice;
+  }
+
+  async function synthesize(voice: VoiceRecord, text: string, outputPath: string) {
+    const presetVoice = voice.sourcePath.startsWith("preset:");
+    const preferredVoicePath = presetVoice ? voice.sourcePath.slice("preset:".length) : voice.tensorPath;
+    try {
+      await runCommand(
+        cliPath,
+        ["generate", "--text", text, "--voice", preferredVoicePath, "--output-path", outputPath, "--quiet"],
+        timeoutMs,
+      );
+    } catch (error) {
+      if (presetVoice || !isTensorFormatError(error)) throw error;
+      rmSync(outputPath, { force: true });
+      await runCommand(
+        cliPath,
+        ["generate", "--text", text, "--voice", voice.sourcePath, "--output-path", outputPath, "--quiet"],
+        timeoutMs,
+      );
+    }
+
+    if (!existsSync(outputPath) || statSync(outputPath).size === 0) {
+      throw new Error("Speech generation produced no audio file.");
+    }
+  }
 
   return {
     listVoices() {
@@ -106,51 +149,40 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
       }
     },
 
+    async previewVoice(voiceId) {
+      const normalizedVoiceId = voiceId.trim();
+      if (!normalizedVoiceId) {
+        throw new TtsServiceError("Choose a saved voice to preview.", 400, "invalid_input");
+      }
+      const voice = requireSynthesizableVoice(normalizedVoiceId);
+      const id = randomUUID();
+      const outputPath = join(outputsDirectory, `preview-${id}.wav`);
+      ensureStorageDirectory(dataDir, outputsDirectory);
+
+      try {
+        await synthesize(voice, `Hi! I'm ${voice.name}. This is what I sound like.`, outputPath);
+        return { bytes: readFileSync(outputPath), mimeType: "audio/wav" as const };
+      } catch {
+        throw new TtsServiceError("Voice preview failed. Try again in a moment.", 502, "pocket_tts_failed");
+      } finally {
+        rmSync(outputPath, { force: true });
+      }
+    },
+
     listGenerations() {
       return listGenerations(database);
     },
 
     async generate(input) {
       const validated = validateGeneration(input.text, input.voiceId);
-      const voice = findVoice(database, validated.voiceId);
-      if (!voice) {
-        throw new TtsServiceError("That saved voice could not be found.", 404, "voice_not_found");
-      }
-      const presetVoice = voice.sourcePath.startsWith("preset:");
-      const tensorStats = !presetVoice && existsSync(voice.tensorPath) ? lstatSync(voice.tensorPath) : undefined;
-      if (!presetVoice && (!tensorStats?.isFile() || tensorStats.size === 0)) {
-        throw new TtsServiceError(
-          "This saved voice export is missing. Add the reference audio again to restore it.",
-          500,
-          "pocket_tts_failed",
-        );
-      }
+      const voice = requireSynthesizableVoice(validated.voiceId);
 
       const id = randomUUID();
       const outputPath = join(outputsDirectory, `${id}.wav`);
       ensureStorageDirectory(dataDir, outputsDirectory);
 
       try {
-        const preferredVoicePath = presetVoice ? voice.sourcePath.slice("preset:".length) : voice.tensorPath;
-        try {
-          await runCommand(
-            cliPath,
-            ["generate", "--text", validated.text, "--voice", preferredVoicePath, "--output-path", outputPath, "--quiet"],
-            timeoutMs,
-          );
-        } catch (error) {
-          if (presetVoice || !isTensorFormatError(error)) throw error;
-          rmSync(outputPath, { force: true });
-          await runCommand(
-            cliPath,
-            ["generate", "--text", validated.text, "--voice", voice.sourcePath, "--output-path", outputPath, "--quiet"],
-            timeoutMs,
-          );
-        }
-
-        if (!existsSync(outputPath) || statSync(outputPath).size === 0) {
-          throw new Error("Speech generation produced no audio file.");
-        }
+        await synthesize(voice, validated.text, outputPath);
 
         const generation: GenerationRecord = {
           id,
@@ -169,6 +201,18 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
           502,
           "pocket_tts_failed",
         );
+      }
+    },
+
+    deleteGeneration(id) {
+      const generation = findGeneration(database, id);
+      if (!generation) {
+        throw new TtsServiceError("That recent render could not be found.", 404, "generation_not_found");
+      }
+      deleteGenerationRecord(database, id);
+      const audioPath = resolve(generation.outputPath);
+      if (audioPath.startsWith(resolve(outputsDirectory) + sep)) {
+        rmSync(audioPath, { force: true });
       }
     },
 

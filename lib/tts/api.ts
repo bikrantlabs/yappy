@@ -126,9 +126,44 @@ export function createTtsApi(service: TtsService) {
       }
     },
 
+    async postVoicePreview(request: Request): Promise<Response> {
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return Response.json({ error: "Request body must be valid JSON." }, { status: 400 });
+      }
+      if (typeof body !== "object" || body === null || typeof (body as { voiceId?: unknown }).voiceId !== "string") {
+        return Response.json({ error: "Choose a saved voice to preview." }, { status: 400 });
+      }
+
+      try {
+        const preview = await service.previewVoice((body as { voiceId: string }).voiceId);
+        return new Response(new Uint8Array(preview.bytes), {
+          status: 200,
+          headers: {
+            "Content-Type": preview.mimeType,
+            "Cache-Control": "no-store",
+          },
+        });
+      } catch (error) {
+        return errorResponse(error);
+      }
+    },
+
     async getGenerations(): Promise<Response> {
       try {
         return Response.json({ generations: service.listGenerations().map(publicGeneration) });
+      } catch (error) {
+        return errorResponse(error);
+      }
+    },
+
+    async deleteGeneration(id: string): Promise<Response> {
+      try {
+        service.deleteGeneration(id);
+        getAppLogger().info({ event: "generation_deleted", generationId: id });
+        return new Response(null, { status: 204 });
       } catch (error) {
         return errorResponse(error);
       }

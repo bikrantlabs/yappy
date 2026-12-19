@@ -143,6 +143,22 @@ export default function TtsStudio() {
     }
   }
 
+  async function handleDeleteGeneration(id: string) {
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(`/api/generations/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { error?: string } | null;
+        throw new Error(body?.error ?? "Could not delete this render.");
+      }
+      setGenerations((current) => current.filter((generation) => generation.id !== id));
+      setNotice("Render dropped from recent history.");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not delete this render.");
+    }
+  }
+
   const selectedVoiceName = [...voices, ...presets].find((voice) => voice.id === selectedVoiceId)?.name ?? "No voice";
 
   return (
@@ -161,7 +177,7 @@ export default function TtsStudio() {
               onSubmit={handleGenerateSubmit}
             />
             <StudioFeedback error={error} notice={notice} />
-            <GenerationHistory generations={generations} />
+            <GenerationHistory generations={generations} onDelete={handleDeleteGeneration} />
           </div>
           <VoiceLibrary
             voices={voices}
@@ -175,6 +191,7 @@ export default function TtsStudio() {
             onVoiceNameChange={setVoiceName}
             onVoiceFileChange={setVoiceFile}
             onSubmit={handleUpload}
+            onPreviewError={(message) => { setNotice(""); setError(message); }}
           />
         </div>
       </div>

@@ -143,3 +143,8 @@ export function findGeneration(
     )
     .get(id) as unknown as GenerationRecord | undefined;
 }
+
+export function deleteGeneration(database: DatabaseSync, id: string): boolean {
+  const result = database.prepare(`DELETE FROM generations WHERE id = ?`).run(id);
+  return Number(result.changes) > 0;
+}

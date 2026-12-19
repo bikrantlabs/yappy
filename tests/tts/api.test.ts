@@ -119,6 +119,38 @@ describe("Pocket TTS API handlers", () => {
     expect(unknownAudio.status).toBe(404);
   });
 
+  it("previews voices without saving history and deletes renders", async () => {
+    const api = makeApi();
+    const generationResponse = await api.postGeneration(new Request("http://localhost/api/generations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "Delete me.", voiceId: "preset:alba" }),
+    }));
+    const generationBody = await generationResponse.json() as { generation: { id: string } };
+
+    const preview = await api.postVoicePreview(new Request("http://localhost/api/voices/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ voiceId: "preset:alba" }),
+    }));
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get("content-type")).toBe("audio/wav");
+    expect(Buffer.from(await preview.arrayBuffer()).toString()).toBe("generated-wave");
+
+    const invalidPreview = await api.postVoicePreview(new Request("http://localhost/api/voices/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    }));
+    expect(invalidPreview.status).toBe(400);
+
+    const deleted = await api.deleteGeneration(generationBody.generation.id);
+    expect(deleted.status).toBe(204);
+    const remaining = await api.getGenerations();
+    expect((await remaining.json() as { generations: unknown[] }).generations).toHaveLength(0);
+    expect((await api.deleteGeneration("missing")).status).toBe(404);
+  });
+
   it("rejects an oversized streaming multipart body even without Content-Length", async () => {
     const api = makeApi();
     const oversizedChunk = new Uint8Array(MAX_UPLOAD_BYTES + 64 * 1024 + 1);
