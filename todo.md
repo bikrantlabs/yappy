@@ -1,0 +1,4 @@
+- [x] Ability to delete generated audios.
+- [ ] Add more controls in UI
+- [ ] A fixed logo/favicons
+- [ ] Play icon in voices to play a predefined text.
