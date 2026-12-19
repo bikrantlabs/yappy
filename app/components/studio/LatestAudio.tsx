@@ -62,7 +62,7 @@ export function LatestAudio({ generation, onDelete }: LatestAudioProps) {
   const progress = duration ? position : 0;
 
   return (
-    <div className="mt-4 flex items-center gap-3 rounded-[16px] border-2 border-border bg-background p-2.5" aria-label="Latest render audio">
+    <div data-latest-audio className="mt-4 flex items-center gap-3 rounded-[16px] border-2 border-border bg-background p-2.5" aria-label="Latest render audio">
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <button type="button" className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_2px_0_0_var(--button-shadow)] transition-[transform,filter,box-shadow] hover:scale-105 hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-px active:shadow-none" onClick={togglePlayback} aria-label={isPlaying ? "Pause latest render" : "Play latest render"}>{isPlaying ? <Pause size={13} weight="fill" /> : <Play size={13} weight="fill" />}</button>
         <span className="w-9 shrink-0 font-mono text-[12px] text-muted-foreground">{formatTime(duration * progress)}</span>
