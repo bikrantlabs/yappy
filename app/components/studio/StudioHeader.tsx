@@ -4,12 +4,10 @@ import { ThemeToggle } from "./ThemeToggle";
 import { YappyLogo } from "./PetDecor";
 
 interface StudioHeaderProps {
-  isLoading: boolean;
-  isGenerating: boolean;
   generationCount: number;
 }
 
-export function StudioHeader({ isLoading, isGenerating, generationCount }: StudioHeaderProps) {
+export function StudioHeader({ generationCount }: StudioHeaderProps) {
   return (
     <header className="flex items-center justify-between gap-2 border-b-2 border-dashed border-border pb-5 sm:gap-4">
       <a className="flex min-w-0 items-center gap-3 text-[20px] font-bold tracking-[-0.01em] text-foreground no-underline" href="#top" aria-label="Yappy home">
@@ -21,10 +19,6 @@ export function StudioHeader({ isLoading, isGenerating, generationCount }: Studi
         </span>
       </a>
       <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-        <div role="status" aria-live="polite" aria-atomic="true" className="flex h-10 items-center gap-2 rounded-full border-2 border-border bg-card px-3 text-[13px] font-medium text-muted-foreground shadow-[0_3px_0_0_var(--sticker-shadow)]">
-          <span className={`size-2.5 rounded-full ${isGenerating ? "bg-coral" : isLoading ? "bg-gold" : "bg-primary"}`} />
-          <span className="sr-only sm:not-sr-only">{isGenerating ? "Fetching" : isLoading ? "Loading" : "Ready"}</span>
-        </div>
         <DrawerTrigger
           render={
             <button
