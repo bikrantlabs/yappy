@@ -14,7 +14,6 @@ export function StudioHeader({ isLoading, isGenerating }: StudioHeaderProps) {
           <YappyLogo className="h-auto w-[66px]" />
         </span>
         <span className="flex min-w-0 flex-col leading-tight">
-          <span className="hidden text-[11px] font-medium text-muted-foreground sm:block">Voice desk / 01</span>
           <span>Yappy</span>
         </span>
       </a>

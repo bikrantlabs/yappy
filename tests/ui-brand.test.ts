@@ -31,7 +31,6 @@ describe("Yappy lightweight brand contract", () => {
     const generator = await source("studio/GeneratorPanel.tsx");
     const library = await source("studio/VoiceLibrary.tsx");
 
-    expect(header).toContain("Voice desk / 01");
     expect(header).not.toMatch(/uppercase tracking/);
     expect(generator).not.toContain("rounded-full bg-[#1d1d1b]");
     expect(library).not.toContain("rounded-full bg-[#1d1d1b]");

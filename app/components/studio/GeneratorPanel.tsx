@@ -42,9 +42,6 @@ export function GeneratorPanel({
           <h2 id="generate-heading" className="mt-3 text-[22px] font-bold tracking-[-0.015em]">
             Generate speech
           </h2>
-          <p className="mt-1 text-[14px] text-muted-foreground">
-            Your words stay on this Mac — good pup.
-          </p>
         </div>
         <div className="render-waveform hidden h-10 shrink-0 items-center gap-1 sm:flex" aria-hidden="true">
           {Array.from({ length: 20 }, (_, index) => (

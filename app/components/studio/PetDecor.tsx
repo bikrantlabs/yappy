@@ -55,7 +55,7 @@ export function YappyLogo({ className }: DecorProps) {
         </clipPath>
       </defs>
 
-      <ellipse cx="92" cy="145" rx="56" ry="5" fill="#3a211c" opacity="0.12" />
+      <ellipse cx="90" cy="139" rx="34" ry="4" fill="#3a211c" opacity="0.12" />
 
       <g transform="rotate(-13 90 62) translate(0 -8)">
         <g transform="translate(5 7)">
@@ -97,14 +97,14 @@ export function YappyLogo({ className }: DecorProps) {
         <path d="M84 95 Q90 106 96 95 Z" fill="#f07c72" stroke="#4a2a24" strokeWidth="2" strokeLinejoin="round" />
       </g>
 
-      <g transform="rotate(2 90 120)">
-        <rect x="45" y="87" width="108" height="48" rx="13" fill="#d08f2b" stroke="#4a2a24" strokeWidth="3.5" />
-        <rect x="34" y="101" width="112" height="41" rx="12" fill="url(#yappy-logo-box)" stroke="#4a2a24" strokeWidth="3.5" />
-        <path d="M44 109 C62 106 118 106 136 109" fill="none" stroke="#fff0b8" strokeWidth="3.5" strokeLinecap="round" opacity="0.75" />
-        <path d="M90 136 C80 129 74.5 123.5 74.5 117.5 C74.5 113 78 110 82 110 C85.4 110 88.2 112 90 114.8 C91.8 112 94.6 110 98 110 C102 110 105.5 113 105.5 117.5 C105.5 123.5 100 129 90 136 Z" fill="#f07c72" stroke="#4a2a24" strokeWidth="3" strokeLinejoin="round" />
-        <ellipse cx="83.5" cy="115.5" rx="3.4" ry="2" fill="#fff" opacity="0.45" transform="rotate(-24 83.5 115.5)" />
-        <path d="M54 119 L54 127 M62 115 L62 131" stroke="#4a2a24" strokeWidth="3.4" strokeLinecap="round" opacity="0.75" />
-        <path d="M126 119 L126 127 M118 115 L118 131" stroke="#4a2a24" strokeWidth="3.4" strokeLinecap="round" opacity="0.75" />
+      <g transform="rotate(2 90 112)">
+        <rect x="58" y="94" width="76" height="34" rx="9" fill="#d08f2b" stroke="#4a2a24" strokeWidth="3" />
+        <rect x="52" y="104" width="76" height="30" rx="9" fill="url(#yappy-logo-box)" stroke="#4a2a24" strokeWidth="3" />
+        <path d="M59 110 C72 108 108 108 121 110" fill="none" stroke="#fff0b8" strokeWidth="3" strokeLinecap="round" opacity="0.75" />
+        <path d="M90 129 C84 125 81 121.5 81 118 C81 115.5 83 114 85.2 114 C87.2 114 89 115.2 90 117 C91 115.2 92.8 114 94.8 114 C97 114 99 115.5 99 118 C99 121.5 96 125 90 129 Z" fill="#f07c72" stroke="#4a2a24" strokeWidth="2.4" strokeLinejoin="round" />
+        <ellipse cx="86" cy="117.5" rx="2.2" ry="1.2" fill="#fff" opacity="0.45" transform="rotate(-24 86 117.5)" />
+        <path d="M67 115 L67 123 M73 113 L73 125" stroke="#4a2a24" strokeWidth="2.6" strokeLinecap="round" opacity="0.75" />
+        <path d="M113 115 L113 123 M107 113 L107 125" stroke="#4a2a24" strokeWidth="2.6" strokeLinecap="round" opacity="0.75" />
       </g>
     </svg>
   );
