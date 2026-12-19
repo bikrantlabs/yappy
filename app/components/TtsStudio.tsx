@@ -147,7 +147,7 @@ export default function TtsStudio() {
 
   return (
     <main id="top" ref={studioRef} className="relative isolate min-h-dvh w-full overflow-hidden bg-background text-foreground transition-colors">
-      <div aria-hidden="true" className="paw-backdrop pointer-events-none absolute inset-0 -z-10 opacity-60 dark:opacity-45" />
+      <div aria-hidden="true" className="paw-backdrop pointer-events-none absolute inset-0 -z-10 opacity-45 dark:opacity-35" />
       <div className="mx-auto max-w-280 px-6 pb-16 pt-7">
         <div data-studio-header><StudioHeader isLoading={isLoading} isGenerating={isGenerating} /></div>
         <div data-studio-main className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">

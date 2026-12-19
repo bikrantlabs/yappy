@@ -19,7 +19,7 @@ function RenderItem({ generation }: { generation: Generation }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
-  const bars = Array.from({ length: 44 }, (_, index) => 22 + ((index * 37 + generation.id.length * 9) % 72));
+  const bars = Array.from({ length: 32 }, (_, index) => 22 + ((index * 37 + generation.id.length * 9) % 72));
 
   async function togglePlayback() {
     const audio = audioRef.current;
@@ -56,9 +56,9 @@ function RenderItem({ generation }: { generation: Generation }) {
         <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[14px] border border-border bg-background p-2">
           <button type="button" className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-cocoa bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95" onClick={togglePlayback} aria-label={isPlaying ? "Pause" : "Play"}>{isPlaying ? <Pause size={12} weight="fill" /> : <Play size={12} weight="fill" />}</button>
           <span className="w-9 shrink-0 font-mono text-[12px] text-muted-foreground">{formatTime(duration * progress)}</span>
-          <div className="flex h-7.5 flex-1 cursor-pointer items-center gap-0.5" onClick={seek} aria-label="Seek audio">
+          <div className="flex h-7.5 min-w-0 flex-1 cursor-pointer items-center gap-0 overflow-hidden sm:gap-0.5" onClick={seek} aria-label="Seek audio">
             {bars.map((height, index) => (
-              <span key={index} className={`block min-w-0.5 flex-1 rounded-full ${index / bars.length <= progress ? "bg-primary" : "bg-peach-deep/45 dark:bg-muted-foreground/25"}`} style={{ height: `${height}%` }} />
+              <span key={index} className={`block min-w-0 flex-1 rounded-full ${index / bars.length <= progress ? "bg-primary" : "bg-peach-deep/45 dark:bg-muted-foreground/25"}`} style={{ height: `${height}%` }} />
             ))}
           </div>
           <span className="w-9 shrink-0 text-right font-mono text-[12px] text-muted-foreground">{formatTime(duration)}</span>

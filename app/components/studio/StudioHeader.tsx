@@ -15,7 +15,7 @@ export function StudioHeader({ isLoading, isGenerating }: StudioHeaderProps) {
           <HeartTag size={16} className="absolute -bottom-2 -right-2 text-gold" />
         </span>
         <span className="flex min-w-0 flex-col leading-tight">
-          <span className="text-[11px] font-medium text-muted-foreground">Voice desk / 01</span>
+          <span className="hidden text-[11px] font-medium text-muted-foreground sm:block">Voice desk / 01</span>
           <span>Yappy</span>
         </span>
       </a>

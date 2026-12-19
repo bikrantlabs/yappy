@@ -46,11 +46,11 @@ export function VoiceLibrary({
 
   return (
     <aside className="rounded-[24px] border-2 border-border bg-card p-5 shadow-[0_8px_0_0_var(--sticker-shadow)] lg:sticky lg:top-6" aria-labelledby="voices-heading">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <PawPrint size={18} className="text-primary" />
-          <h2 id="voices-heading" className="m-0 truncate text-[22px] font-bold tracking-[-0.015em]">Voice library</h2>
-          <span className="min-w-7 rounded-[10px] border-2 border-border bg-secondary px-2 py-0.5 text-center font-mono text-[12px] font-semibold text-muted-foreground">{voiceCount}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <PawPrint size={16} className="text-primary" />
+          <h2 id="voices-heading" className="m-0 whitespace-nowrap text-[19px] font-bold tracking-[-0.015em]">Voice library</h2>
+          <span className="min-w-6 rounded-[9px] border-2 border-border bg-secondary px-1.5 py-0.5 text-center font-mono text-[11px] font-semibold text-muted-foreground">{voiceCount}</span>
         </div>
         <AddVoiceDialog
           voiceName={voiceName}
@@ -95,7 +95,7 @@ export function VoiceLibrary({
               >
                 <span className="grid size-9.5 place-items-center rounded-[12px] border border-border bg-peach text-foreground"><Microphone size={18} weight="regular" /></span>
                 <span className="min-w-0"><strong className="block truncate text-[15px] font-bold text-foreground">{voice.name}</strong><small className="block text-[12px] font-medium text-muted-foreground">Uploaded</small></span>
-                <HeartTag size={16} className={selected ? "text-coral" : "text-border"} />
+                <HeartTag size={16} className={selected ? "text-gold" : "text-border"} />
               </button>
             );
           })}
@@ -111,7 +111,7 @@ export function VoiceLibrary({
               >
                 <span className="grid size-9.5 place-items-center rounded-[12px] border border-primary/20 bg-teal-soft text-teal"><Waveform size={18} weight="regular" /></span>
                 <span className="min-w-0"><strong className="block truncate text-[15px] font-bold text-foreground">{voice.name}</strong><small className="block text-[12px] font-medium text-muted-foreground">Preset</small></span>
-                <HeartTag size={16} className={selected ? "text-coral" : "text-border"} />
+                <HeartTag size={16} className={selected ? "text-gold" : "text-border"} />
               </button>
             );
           })}
