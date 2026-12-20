@@ -12,6 +12,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import {
   addVoice,
+  copyText,
   deleteGeneration,
   deleteVoice,
   generateSpeech,
@@ -20,6 +21,7 @@ import {
   pickVoiceFile,
   previewVoice,
   resolveAudioUrl,
+  saveGeneration,
 } from "../../app/components/studio/tauri-bridge";
 
 beforeEach(() => {
@@ -117,6 +119,17 @@ describe("Tauri studio bridge", () => {
     invokeMock.mockResolvedValueOnce(undefined);
     await deleteGeneration("gen-1");
     expect(invokeMock).toHaveBeenLastCalledWith("delete_generation", { id: "gen-1" });
+
+    invokeMock.mockResolvedValueOnce("/Users/tester/Downloads/yappy-gen-1.wav");
+    await expect(saveGeneration("gen-1")).resolves.toBe("/Users/tester/Downloads/yappy-gen-1.wav");
+    expect(invokeMock).toHaveBeenLastCalledWith("save_generation", { id: "gen-1" });
+
+    invokeMock.mockResolvedValueOnce(null);
+    await expect(saveGeneration("gen-1")).resolves.toBeNull();
+
+    invokeMock.mockResolvedValueOnce(undefined);
+    await copyText("Hello there");
+    expect(invokeMock).toHaveBeenLastCalledWith("copy_text", { text: "Hello there" });
   });
 
   it("normalizes command errors into readable Error messages", async () => {

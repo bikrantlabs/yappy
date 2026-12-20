@@ -110,8 +110,10 @@ export async function deleteGeneration(id: string): Promise<void> {
   await invokeCommand("delete_generation", { id });
 }
 
-export function logSpike(message: string): void {
-  if (isTauri()) {
-    void invoke("spike_log", { message });
-  }
+export async function saveGeneration(id: string): Promise<string | null> {
+  return invokeCommand<string | null>("save_generation", { id });
+}
+
+export async function copyText(text: string): Promise<void> {
+  await invokeCommand("copy_text", { text });
 }

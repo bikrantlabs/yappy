@@ -16,26 +16,26 @@
 
 ## Webview Findings
 
-- **Clipboard:** `navigator.clipboard.writeText` fails with `NotAllowedError` in the dev webview (no user gesture / context). Plan: use `tauri-plugin-clipboard-manager` for the copy-text button, or call it from a clipboard-write command triggered by the button click.
-- **Download link:** clicking `<a download href="asset://…">` did nothing — no file in `~/Downloads`, window did not navigate. Plan: native save dialog + Rust `copy_generation` command (or Tauri download handler).
+- **Clipboard:** `navigator.clipboard.writeText` failed with `NotAllowedError` in the dev webview (no user gesture / context). Resolved in Phase 4 with the native `copy_text` command (Rust `pbcopy` on macOS).
+- **Download link:** clicking `<a download href="asset://…">` did nothing — no file in `~/Downloads`, window did not navigate. Resolved in Phase 4 with the native save dialog (`save_generation`) and a Rust file copy.
 - **Hydration:** calling `isTauri()` during render caused a Next hydration mismatch because SSR sees `false` and the client sees `true`. Fix: dev-only UI renders after mount; production components must not branch on `isTauri()` during initial render.
 - **File dialog:** use a Rust command with standalone `rfd::AsyncFileDialog` rather than `@tauri-apps/plugin-dialog` on macOS — the plugin's panel did not appear as a visible window in the dev app, while standalone `rfd` did. The dialog plugin dependency was removed.
 - **No autoplay probes:** dev-only spike components must not auto-play audio, auto-open dialogs, or auto-click downloads on launch; probes are now manual or metadata-only.
-- **Voice preview:** the UI still calls `fetch("/api/voices/preview")`, which has no route on the spike branch. It will be replaced by a Rust `preview_voice` command in Phase 2/3.
-- **Next fetch failures in Tauri:** with `app/api/*` deleted, only the bridged calls (`list_voices`, `list_generations`) work. Generate, upload, delete, and preview still use HTTP and fail in the Tauri window; this is expected for the spike.
+- **Voice preview:** during the spike the UI still called `fetch("/api/voices/preview")`, which had no route on the spike branch. Resolved in Phases 2–3 with the Rust `preview_voice` command.
+- **Next fetch failures in Tauri:** during the spike, with `app/api/*` deleted, generate, upload, delete, and preview used HTTP and failed in the Tauri window. Resolved in Phases 2–3 by moving all operations to Rust `invoke` commands.
 - **Data dir:** `~/.yappy` resolved via `$HOME` (with `YAPPY_DATA_DIR` override) and works on the existing database.
 - **Rust toolchain constraint:** Tauri 2.13 / dialog plugin 2.9 require Rust ≥ 1.94; `Cargo.toml` sets `rust-version = "1.94"`.
+- **Menu and external links:** the macOS Help menu opens the GitHub repository/issues, the data folder, and the logs folder via Rust `open_target`. Window navigation is restricted; external links open in the system browser instead of navigating the webview.
 
 ## Decisions Confirmed
 
 - Keep `~/.yappy` as the data directory.
 - Static export works; no Node runtime needed at runtime.
 - Tauri asset protocol is sufficient for audio playback and seeking — no custom `yappy-audio://` protocol required.
-- Production CSP (`default-src 'self'; media-src 'self' asset: http://asset.localhost blob:; connect-src ipc: http://ipc.localhost`) does not block asset-protocol audio.
-- Packaged app is fully functional for read/list/play; next Phase: Phase 1 (Rust core), then Phase 2/3, using clipboard-manager and native save dialog for the two webview gaps.
+- Production CSP (`default-src 'self'; media-src 'self' asset: http://asset.localhost; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; form-action 'self'`) does not block asset-protocol audio.
+- Packaged app is fully functional; Phase 4 removed the dev-only spike panels and added the native save dialog and clipboard commands.
 
 ## Spike Artifacts
 
-- Dev probe output: audio duration/seek/play and `probe_voice_file` logs via `println!("[spike] …")`.
 - Build outputs: `src-tauri/target/release/bundle/macos/Yappy.app`, `src-tauri/target/release/bundle/dmg/Yappy_0.1.0_aarch64.dmg`.
-- Dev-only probe components (`SpikeAudioProbe.tsx`, `SpikePanel.tsx`) gate on `NEXT_PUBLIC_YAPPY_SPIKE=1`; remove or replace in Phase 3.
+- The dev-only probe components (`SpikeAudioProbe.tsx`, `SpikePanel.tsx`) and `NEXT_PUBLIC_YAPPY_SPIKE` flag were removed in Phase 4.

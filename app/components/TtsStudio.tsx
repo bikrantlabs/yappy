@@ -12,9 +12,7 @@ import { GenerationHistory } from "./studio/GenerationHistory";
 import { PawPrint } from "./studio/PetDecor";
 import { StudioFeedback } from "./studio/StudioFeedback";
 import { StudioHeader } from "./studio/StudioHeader";
-import { SpikeAudioProbe } from "./studio/SpikeAudioProbe";
-import { SpikePanel } from "./studio/SpikePanel";
-import { addVoice, deleteGeneration, deleteVoice, generateSpeech, listGenerations, listVoices, pickVoiceFile } from "./studio/tauri-bridge";
+import { addVoice, deleteGeneration, deleteVoice, generateSpeech, listGenerations, listVoices, pickVoiceFile, saveGeneration } from "./studio/tauri-bridge";
 import type { Generation, PresetVoice, Voice } from "./studio/types";
 import { VoiceLibrary } from "./studio/VoiceLibrary";
 
@@ -264,13 +262,24 @@ export default function TtsStudio() {
     }
   }
 
+  async function handleSaveGeneration(id: string) {
+    setError("");
+    setNotice("");
+    try {
+      const savedPath = await saveGeneration(id);
+      if (savedPath) {
+        setNotice("Audio saved to your Mac.");
+      }
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not save this render.");
+    }
+  }
+
   const selectedVoiceName = [...voices, ...presets].find((voice) => voice.id === selectedVoiceId)?.name ?? "No voice";
 
   return (
     <Drawer swipeDirection="right">
       <main id="top" ref={studioRef} className="relative isolate min-h-dvh w-full overflow-x-clip bg-background text-foreground transition-colors">
-        <SpikeAudioProbe generation={generations[0] ?? null} />
-        <SpikePanel generation={generations[0] ?? null} />
         <div aria-hidden="true" className="paw-backdrop pointer-events-none absolute inset-0 -z-10 opacity-[0.13] dark:opacity-[0.08]" />
         <div className="mx-auto max-w-280 px-6 pb-16 pt-7">
           <div data-studio-header><StudioHeader generationCount={generations.length} /></div>
@@ -285,6 +294,7 @@ export default function TtsStudio() {
                 onTextChange={setText}
                 onSubmit={handleGenerateSubmit}
                 onDeleteLatest={handleDeleteGeneration}
+                onSaveLatest={handleSaveGeneration}
               />
               <AdvancedControls
                 temperature={temperature}
@@ -336,7 +346,12 @@ export default function TtsStudio() {
           <DrawerDescription className="text-[13px] text-muted-foreground">Fetched audio saved locally on this Mac.</DrawerDescription>
         </DrawerHeader>
         <div className="voice-scrollbar min-h-0 flex-1 overflow-y-auto p-5">
-          <GenerationHistory generations={generations} onDelete={handleDeleteGeneration} />
+          <GenerationHistory
+            generations={generations}
+            onDelete={handleDeleteGeneration}
+            onSave={handleSaveGeneration}
+            onError={(message) => { setNotice(""); setError(message); }}
+          />
         </div>
       </DrawerContent>
     </Drawer>

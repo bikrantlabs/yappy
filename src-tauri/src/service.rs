@@ -274,6 +274,48 @@ impl TtsService {
         Ok(())
     }
 
+    pub fn save_generation(&self, id: &str, destination: &Path) -> Result<(), AppError> {
+        let connection = db::open(&self.data_dir)?;
+        let generation =
+            db::find_generation(&connection, id)?.ok_or_else(AppError::generation_not_found)?;
+        let outputs_root = paths::outputs_dir(&self.data_dir);
+        let source = Path::new(&generation.output_path);
+        if !paths::is_within_dir(&outputs_root, source) {
+            return Err(AppError::generation_not_found());
+        }
+        match fs::symlink_metadata(source) {
+            Ok(metadata)
+                if metadata.file_type().is_symlink()
+                    || !metadata.is_file()
+                    || metadata.len() == 0 =>
+            {
+                return Err(AppError::generation_not_found());
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(AppError::generation_not_found());
+            }
+            Err(error) => return Err(error.into()),
+        }
+        match fs::symlink_metadata(destination) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                return Err(AppError::invalid_input("Choose a different save location."));
+            }
+            Ok(metadata) if metadata.is_dir() => {
+                return Err(AppError::invalid_input(
+                    "Choose a file name to save the audio.",
+                ));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        fs::copy(source, destination).map_err(|_| {
+            AppError::invalid_input("Could not save the audio file to that location.")
+        })?;
+        Ok(())
+    }
+
     pub fn delete_voice(&self, id: &str) -> Result<(), AppError> {
         let connection = db::open(&self.data_dir)?;
         let voice = db::find_voice(&connection, id)?.ok_or_else(AppError::voice_not_found)?;
@@ -1068,6 +1110,68 @@ mod tests {
         let error = service.delete_voice("preset:alba").expect_err("preset");
         assert_eq!(error.code, ErrorCode::InvalidInput);
         assert_eq!(error.message, "Preset voices cannot be deleted.");
+    }
+
+    #[test]
+    fn saves_generation_audio_to_the_chosen_destination() {
+        let (_data, service, _calls) = make_service();
+        let voice = add_upload(&service);
+        let generation = service
+            .generate(GenerateInput {
+                text: "Save me.".to_string(),
+                voice_id: voice.id,
+                temperature: None,
+                noise_clamp: None,
+            })
+            .expect("generate");
+        let destination_dir = tempfile::tempdir().expect("destination");
+        let destination = destination_dir.path().join("yappy-saved.wav");
+
+        service
+            .save_generation(&generation.id, &destination)
+            .expect("save generation");
+        assert_eq!(
+            fs::read(&destination).expect("saved audio"),
+            fs::read(&generation.audio_path).expect("source audio")
+        );
+        assert!(Path::new(&generation.audio_path).is_file());
+
+        let error = service
+            .save_generation("missing", &destination)
+            .expect_err("missing generation");
+        assert_eq!(error.code, ErrorCode::GenerationNotFound);
+
+        let error = service
+            .save_generation(&generation.id, destination_dir.path())
+            .expect_err("directory destination");
+        assert_eq!(error.code, ErrorCode::InvalidInput);
+    }
+
+    #[test]
+    fn saving_never_copies_files_outside_outputs() {
+        let (data, service, _calls) = make_service();
+        let outside_file = data.path().join("outside.wav");
+        fs::write(&outside_file, b"private").expect("outside file");
+        let connection = db::open(data.path()).expect("db");
+        let generation = db::GenerationRecord {
+            id: "gen-save-traversal".to_string(),
+            text: "Hello".to_string(),
+            voice_id: "preset:alba".to_string(),
+            voice_name: "Alba".to_string(),
+            output_path: paths::outputs_dir(data.path())
+                .join("../outside.wav")
+                .to_string_lossy()
+                .into_owned(),
+            created_at: 1,
+        };
+        db::insert_generation(&connection, &generation).expect("insert generation");
+        let destination_dir = tempfile::tempdir().expect("destination");
+        let destination = destination_dir.path().join("saved.wav");
+        let error = service
+            .save_generation(&generation.id, &destination)
+            .expect_err("traversal");
+        assert_eq!(error.code, ErrorCode::GenerationNotFound);
+        assert!(!destination.exists());
     }
 
     #[test]

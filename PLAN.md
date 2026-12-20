@@ -4,7 +4,7 @@
 
 **Architecture:** Tauri v2 shell + Rust backend + the existing React UI compiled to a static Next.js export. The webview talks to Rust through typed `invoke` commands; generated audio is served through Tauri's asset protocol. Data stays in `~/.yappy`.
 
-**Status:** Phase 0 (spike), Phase 1 (Rust core), Phase 2 (TTS and voices), and Phase 3 (frontend bridge) complete. Phase 4 (desktop polish and macOS installer) is next.
+**Status:** Phases 0–4 complete (spike, Rust core, TTS and voices, frontend bridge, desktop polish and macOS installer). Phase 5 (Windows) is next.
 
 ---
 
@@ -55,7 +55,7 @@ Rust backend (src-tauri)
 
 ---
 
-## Phase 0 — Spike (current)
+## Phase 0 — Spike (complete)
 
 **Purpose:** Prove the architecture on the real app before porting the backend. Answer five questions that can invalidate the design.
 
@@ -151,11 +151,12 @@ app/api/*                                   (removed)
 
 ## Phase 4 — Desktop Polish and macOS Installer
 
-- Window sizing/title/icon, menu, external links, CSP.
-- App icon set from a square 1024px source.
-- `pnpm tauri build` → `.app` + `.dmg`.
-- Clean-user smoke test: first launch, model download, generate, preview, delete, quit/relaunch, logs.
-- Document unsigned-app Gatekeeper behavior (right-click → Open); signing/notarization optional for personal use.
+- [x] Window sizing/title/icon, menu, external links, CSP.
+- [x] App icon set from a square 1024px source (`src-tauri/app-icon.png`).
+- [x] `pnpm tauri build` → `.app` + `.dmg`.
+- [x] Clean-user smoke test: first launch, generate, preview, save/copy, delete, quit/relaunch, logs (model cache reused from the existing Hugging Face cache).
+- [x] Document unsigned-app Gatekeeper behavior (right-click → Open); signing/notarization optional for personal use.
+- [x] Native save dialog + Rust copy for downloads; native clipboard command; dev-only spike panels removed.
 
 ## Phase 5 — Windows
 

@@ -1,4 +1,6 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::Instant;
 
 use serde::Serialize;
@@ -7,8 +9,6 @@ use serde_json::{Value, json};
 use crate::error::AppError;
 use crate::service::{GenerateInput, TtsService};
 use crate::{db, logger, paths, presets};
-
-const MAX_VOICE_BYTES: u64 = 25 * 1024 * 1024;
 
 pub struct TtsRuntime {
     data_dir: PathBuf,
@@ -37,14 +37,6 @@ pub struct PreviewDto {
 pub struct VoiceListDto {
     pub voices: Vec<db::VoiceDto>,
     pub presets: Vec<presets::PresetDto>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct VoiceFileDto {
-    pub name: String,
-    pub size: u64,
-    pub mime: String,
 }
 
 fn report_failure(event: &str, error: AppError) -> AppError {
@@ -182,100 +174,119 @@ pub fn delete_generation(state: tauri::State<'_, TtsRuntime>, id: String) -> Res
     Ok(())
 }
 
-#[tauri::command]
-pub fn probe_voice_file(path: String) -> Result<VoiceFileDto, AppError> {
-    let path = PathBuf::from(path);
-    let metadata = std::fs::metadata(&path)
-        .map_err(|error| AppError::invalid_input(format!("Could not read that file: {error}")))?;
-    if !metadata.is_file() {
-        return Err(AppError::invalid_input("Choose an audio file."));
-    }
-    if metadata.len() > MAX_VOICE_BYTES {
-        return Err(AppError::upload_too_large());
-    }
-
-    let extension = path
-        .extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let mime = match extension.as_str() {
-        "wav" => "audio/wav",
-        "mp3" => "audio/mpeg",
-        _ => return Err(AppError::invalid_input("WAV or MP3 only.")),
+#[tauri::command(async)]
+pub async fn save_generation(
+    state: tauri::State<'_, TtsRuntime>,
+    id: String,
+) -> Result<Option<String>, AppError> {
+    let service = state.service();
+    let safe_id: String = id
+        .chars()
+        .filter(|character| {
+            character.is_ascii_alphanumeric() || *character == '-' || *character == '_'
+        })
+        .collect();
+    let file_stem = if safe_id.is_empty() {
+        "render"
+    } else {
+        safe_id.as_str()
     };
+    let default_name = format!("yappy-{file_stem}.wav");
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_title("Save audio")
+        .set_file_name(&default_name)
+        .add_filter("WAV audio", &["wav"])
+        .save_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let destination = file.path().to_path_buf();
+    service
+        .save_generation(&id, &destination)
+        .map_err(|error| report_failure("generation_save_failed", error))?;
+    logger::info("audio_saved", None, &[("generationId", json!(id))]);
+    Ok(Some(destination.to_string_lossy().into_owned()))
+}
 
-    let name = path
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or("voice")
-        .to_string();
-
-    Ok(VoiceFileDto {
-        name,
-        size: metadata.len(),
-        mime: mime.to_string(),
-    })
+#[tauri::command(async)]
+pub fn copy_text(text: String) -> Result<(), AppError> {
+    copy_to_clipboard(&text)
+        .map_err(|error| report_failure("clipboard_copy_failed", AppError::internal(error)))
 }
 
 #[tauri::command]
 pub async fn pick_voice_file() -> Result<Option<String>, AppError> {
-    println!("[spike] rust pick_voice_file opening");
     let file = rfd::AsyncFileDialog::new()
         .set_title("Choose a voice sample")
         .add_filter("Audio", &["wav", "mp3"])
         .pick_file()
         .await;
-    let path = file.map(|handle| handle.path().to_string_lossy().into_owned());
-    println!("[spike] rust pick_voice_file result {path:?}");
-    Ok(path)
+    Ok(file.map(|handle| handle.path().to_string_lossy().into_owned()))
 }
 
-#[tauri::command]
-pub fn spike_log(message: String) {
-    println!("[spike] {message}");
+fn copy_to_clipboard(text: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let (program, args): (&str, &[&str]) = ("pbcopy", &[]);
+    #[cfg(target_os = "windows")]
+    let (program, args): (&str, &[&str]) = ("clip", &[]);
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let (program, args): (&str, &[&str]) = ("wl-copy", &[]);
+
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("Could not start clipboard command: {error}"))?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| "Could not open clipboard input.".to_string())?;
+    stdin
+        .write_all(text.as_bytes())
+        .map_err(|error| format!("Could not write to clipboard: {error}"))?;
+    drop(stdin);
+    let status = child
+        .wait()
+        .map_err(|error| format!("Could not finish clipboard copy: {error}"))?;
+    if !status.success() {
+        return Err(format!("Clipboard command exited with {status}."));
+    }
+    Ok(())
+}
+
+pub fn open_target(target: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = Command::new("open");
+        command.arg(target);
+        command
+    };
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = Command::new("cmd");
+        command.args(["/C", "start", "", target]);
+        command
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut command = {
+        let mut command = Command::new("xdg-open");
+        command.arg(target);
+        command
+    };
+
+    let status = command
+        .status()
+        .map_err(|error| format!("Could not open {target}: {error}"))?;
+    if !status.success() {
+        return Err(format!("Opening {target} exited with {status}."));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn probes_mp3_voice_file() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("sample.mp3");
-        std::fs::write(&path, b"ID3").expect("write mp3");
-        let info = probe_voice_file(path.to_string_lossy().into_owned()).expect("probe");
-        assert_eq!(info.name, "sample.mp3");
-        assert_eq!(info.size, 3);
-        assert_eq!(info.mime, "audio/mpeg");
-    }
-
-    #[test]
-    fn probe_rejects_missing_and_unsupported_files_with_app_codes() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let missing = probe_voice_file(
-            dir.path()
-                .join("missing.wav")
-                .to_string_lossy()
-                .into_owned(),
-        )
-        .expect_err("missing file");
-        assert_eq!(missing.code_str(), "invalid_input");
-
-        let unsupported_path = dir.path().join("note.txt");
-        std::fs::write(&unsupported_path, b"nope").expect("write text");
-        let unsupported =
-            probe_voice_file(unsupported_path.to_string_lossy().into_owned()).expect_err("txt");
-        assert_eq!(unsupported.code_str(), "invalid_input");
-        assert_eq!(unsupported.message, "WAV or MP3 only.");
-
-        let serialized = serde_json::to_value(&missing).expect("json");
-        assert_eq!(serialized["code"], json!("invalid_input"));
-        assert!(serialized["message"].as_str().is_some());
-        assert!(serialized.get("detail").is_none());
-    }
 
     #[test]
     fn asset_protocol_scope_is_limited_to_outputs_and_previews() {
