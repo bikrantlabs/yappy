@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { claimAudioPlayback, releaseAudioPlayback } from "./audio-playback";
 import { DogBedIllustration } from "./PetDecor";
-import { formatDate } from "./request-json";
+import { formatDate } from "./format";
 import { resolveAudioUrl } from "./tauri-bridge";
 import type { Generation } from "./types";
 

@@ -4,7 +4,7 @@
 
 **Architecture:** Tauri v2 shell + Rust backend + the existing React UI compiled to a static Next.js export. The webview talks to Rust through typed `invoke` commands; generated audio is served through Tauri's asset protocol. Data stays in `~/.yappy`.
 
-**Status:** Phase 0 (spike), Phase 1 (Rust core), and Phase 2 (TTS and voices) complete. Phase 3 (frontend bridge) is next.
+**Status:** Phase 0 (spike), Phase 1 (Rust core), Phase 2 (TTS and voices), and Phase 3 (frontend bridge) complete. Phase 4 (desktop polish and macOS installer) is next.
 
 ---
 
@@ -21,7 +21,7 @@
 ## Current State
 
 - `main` is clean and includes the home redesign, voice previews/caching, deletion, advanced controls (temperature + noise clamp with per-control reset), inline latest audio, header history drawer, flight animation, and favicons.
-- Checks: `pnpm test` (35 tests), `pnpm lint`, `pnpm exec tsc --noEmit` all pass.
+- Checks: `pnpm test` (34 tests), `pnpm lint`, `pnpm exec tsc --noEmit` all pass.
 - Rust checks: `cargo test --manifest-path src-tauri/Cargo.toml` (49 tests) passes.
 - Rust 1.100.1 with `aarch64-apple-darwin` installed.
 - Node 24 and pnpm 12 are available for builds.
@@ -142,12 +142,12 @@ app/api/*                                   (removed)
 
 ## Phase 3 — Frontend Bridge
 
-- Replace `requestJson`/`fetch` calls with typed `invoke` commands in `app/components/studio/tauri-bridge.ts`.
-- Replace audio URLs with `convertFileSrc` paths.
-- Replace the HTML file input with the native dialog; keep the Add Voice UI.
-- Remove `app/api/*` permanently and retire HTTP-only tests in favor of bridge mocks.
-- Keep drawer, advanced controls, playback coordination, toasts, and animation behavior unchanged.
-- Keep browser fallback only if a browser dev mode is still useful.
+- [x] Replace `requestJson`/`fetch` calls with typed `invoke` commands in `app/components/studio/tauri-bridge.ts`.
+- [x] Replace audio URLs with `convertFileSrc` paths.
+- [x] Replace the HTML file input with the native dialog; keep the Add Voice UI.
+- [x] Remove `app/api/*` permanently and retire HTTP-only tests in favor of bridge mocks.
+- [x] Keep drawer, advanced controls, playback coordination, toasts, and animation behavior unchanged.
+- [x] Keep browser fallback only if a browser dev mode is still useful. (Removed: no local HTTP backend remains.)
 
 ## Phase 4 — Desktop Polish and macOS Installer
 

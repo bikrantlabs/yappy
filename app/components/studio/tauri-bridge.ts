@@ -1,5 +1,4 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { requestJson } from "./request-json";
 import type { Generation, PresetVoice, Voice } from "./types";
 
 interface GenerationRow {
@@ -16,32 +15,99 @@ interface VoiceList {
   presets: PresetVoice[];
 }
 
+export interface PreviewResult {
+  path: string;
+  cached: boolean;
+  bytes: number;
+}
+
+export interface GenerateSpeechInput {
+  text: string;
+  voiceId: string;
+  temperature?: number;
+  noiseClamp?: number;
+}
+
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+export function resolveAssetUrl(path: string): string {
+  return isTauri() ? convertFileSrc(path) : path;
+}
+
 export function resolveAudioUrl(generation: Generation): string {
-  if (isTauri() && generation.audioPath) {
-    return convertFileSrc(generation.audioPath);
+  if (generation.audioPath) {
+    return resolveAssetUrl(generation.audioPath);
   }
   return generation.audioUrl;
 }
 
-export async function listVoices(): Promise<VoiceList> {
-  if (!isTauri()) {
-    return requestJson<VoiceList>("/api/voices");
+function toError(error: unknown): Error {
+  if (error instanceof Error) {
+    return error;
   }
-  return invoke<VoiceList>("list_voices");
+  if (typeof error === "string") {
+    return new Error(error);
+  }
+  if (error && typeof error === "object" && "message" in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string") {
+      return new Error(message);
+    }
+  }
+  return new Error("The request could not be completed.");
+}
+
+async function invokeCommand<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return args === undefined ? await invoke<T>(command) : await invoke<T>(command, args);
+  } catch (error) {
+    throw toError(error);
+  }
+}
+
+function toGeneration(row: GenerationRow): Generation {
+  return { ...row, audioUrl: "" };
+}
+
+export async function listVoices(): Promise<VoiceList> {
+  return invokeCommand<VoiceList>("list_voices");
 }
 
 export async function listGenerations(): Promise<Generation[]> {
-  if (!isTauri()) {
-    const data = await requestJson<{ generations: Generation[] }>("/api/generations");
-    return data.generations;
-  }
+  const rows = await invokeCommand<GenerationRow[]>("list_generations");
+  return rows.map(toGeneration);
+}
 
-  const rows = await invoke<GenerationRow[]>("list_generations");
-  return rows.map((row) => ({ ...row, audioUrl: "" }));
+export async function pickVoiceFile(): Promise<string | null> {
+  return invokeCommand<string | null>("pick_voice_file");
+}
+
+export async function addVoice(name: string, sourcePath: string): Promise<Voice> {
+  return invokeCommand<Voice>("add_voice", { name, sourcePath });
+}
+
+export async function deleteVoice(id: string): Promise<void> {
+  await invokeCommand("delete_voice", { id });
+}
+
+export async function previewVoice(voiceId: string): Promise<PreviewResult> {
+  return invokeCommand<PreviewResult>("preview_voice", { voiceId });
+}
+
+export async function generateSpeech(input: GenerateSpeechInput): Promise<Generation> {
+  const row = await invokeCommand<GenerationRow>("generate", {
+    text: input.text,
+    voiceId: input.voiceId,
+    temperature: input.temperature ?? null,
+    noiseClamp: input.noiseClamp ?? null,
+  });
+  return toGeneration(row);
+}
+
+export async function deleteGeneration(id: string): Promise<void> {
+  await invokeCommand("delete_generation", { id });
 }
 
 export function logSpike(message: string): void {

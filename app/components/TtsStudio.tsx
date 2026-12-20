@@ -14,8 +14,7 @@ import { StudioFeedback } from "./studio/StudioFeedback";
 import { StudioHeader } from "./studio/StudioHeader";
 import { SpikeAudioProbe } from "./studio/SpikeAudioProbe";
 import { SpikePanel } from "./studio/SpikePanel";
-import { listGenerations, listVoices } from "./studio/tauri-bridge";
-import { requestJson } from "./studio/request-json";
+import { addVoice, deleteGeneration, deleteVoice, generateSpeech, listGenerations, listVoices, pickVoiceFile } from "./studio/tauri-bridge";
 import type { Generation, PresetVoice, Voice } from "./studio/types";
 import { VoiceLibrary } from "./studio/VoiceLibrary";
 
@@ -27,7 +26,7 @@ export default function TtsStudio() {
   const [latestAudio, setLatestAudio] = useState<Generation | null>(null);
   const [selectedVoiceId, setSelectedVoiceId] = useState("");
   const [voiceName, setVoiceName] = useState("");
-  const [voiceFile, setVoiceFile] = useState<File | null>(null);
+  const [voicePath, setVoicePath] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [temperature, setTemperature] = useState(String(TEMPERATURE_LIMITS.default));
   const [noiseClamp, setNoiseClamp] = useState(String(NOISE_CLAMP_LIMITS.default));
@@ -156,29 +155,37 @@ export default function TtsStudio() {
     return () => { active = false; };
   }, []);
 
+  async function handlePickVoiceFile() {
+    setError("");
+    setNotice("");
+    try {
+      const path = await pickVoiceFile();
+      if (path) {
+        setVoicePath(path);
+      }
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not open the file picker.");
+    }
+  }
+
   async function handleUpload(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setNotice("");
-    if (!voiceFile) {
+    if (!voicePath) {
       setError("Choose a WAV or MP3 reference audio file.");
       return;
     }
 
-    const form = event.currentTarget;
-    const formData = new FormData();
-    formData.set("name", voiceName);
-    formData.set("file", voiceFile);
     setIsUploading(true);
 
     try {
-      const result = await requestJson<{ voice: Voice }>("/api/voices", { method: "POST", body: formData });
+      const voice = await addVoice(voiceName, voicePath);
       await refreshLibrary();
-      setSelectedVoiceId(result.voice.id);
+      setSelectedVoiceId(voice.id);
       setVoiceName("");
-      setVoiceFile(null);
-      form.reset();
-      setNotice(`Saved “${result.voice.name}” to the kennel.`);
+      setVoicePath(null);
+      setNotice(`Saved “${voice.name}” to the kennel.`);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not save this voice.");
     } finally {
@@ -212,18 +219,14 @@ export default function TtsStudio() {
     }
     setIsGenerating(true);
     try {
-      const result = await requestJson<{ generation: Generation }>("/api/generations", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          text,
-          voiceId: selectedVoiceId,
-          temperature: temperatureValue,
-          noiseClamp: noiseClampValue,
-        }),
+      const generation = await generateSpeech({
+        text,
+        voiceId: selectedVoiceId,
+        temperature: temperatureValue,
+        noiseClamp: noiseClampValue,
       });
-      setGenerations((current) => [result.generation, ...current]);
-      setLatestAudio(result.generation);
+      setGenerations((current) => [generation, ...current]);
+      setLatestAudio(generation);
       setNotice("Audio fetched and saved to your local history.");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not generate audio.");
@@ -236,11 +239,7 @@ export default function TtsStudio() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/voices/${encodeURIComponent(voiceId)}`, { method: "DELETE" });
-      if (!response.ok) {
-        const body = await response.json().catch(() => null) as { error?: string } | null;
-        throw new Error(body?.error ?? "Could not delete this voice.");
-      }
+      await deleteVoice(voiceId);
       const remainingVoices = voices.filter((voice) => voice.id !== voiceId);
       setVoices(remainingVoices);
       if (selectedVoiceId === voiceId) {
@@ -256,11 +255,7 @@ export default function TtsStudio() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/generations/${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (!response.ok) {
-        const body = await response.json().catch(() => null) as { error?: string } | null;
-        throw new Error(body?.error ?? "Could not delete this render.");
-      }
+      await deleteGeneration(id);
       setGenerations((current) => current.filter((generation) => generation.id !== id));
       setLatestAudio((current) => (current?.id === id ? null : current));
       setNotice("Render dropped from recent history.");
@@ -304,12 +299,12 @@ export default function TtsStudio() {
               presets={presets}
               selectedVoiceId={selectedVoiceId}
               voiceName={voiceName}
-              voiceFile={voiceFile}
+              voicePath={voicePath}
               isLoading={isLoading}
               isUploading={isUploading}
               onSelectedVoiceChange={setSelectedVoiceId}
               onVoiceNameChange={setVoiceName}
-              onVoiceFileChange={setVoiceFile}
+              onPickVoiceFile={handlePickVoiceFile}
               onSubmit={handleUpload}
               onDeleteVoice={handleDeleteVoice}
               onPreviewError={(message) => { setNotice(""); setError(message); }}
