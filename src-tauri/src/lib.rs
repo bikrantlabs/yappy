@@ -107,6 +107,7 @@ pub fn run() {
                 &[
                     ("state", json!(model_status.state)),
                     ("downloadedBytes", json!(model_status.downloaded_bytes)),
+                    ("totalBytes", json!(model_status.total_bytes)),
                     ("cloningReady", json!(model_status.cloning_ready)),
                 ],
             );

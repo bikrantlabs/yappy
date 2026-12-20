@@ -4,7 +4,7 @@
 
 **Architecture:** Tauri v2 shell + Rust backend + the existing React UI compiled to a static Next.js export. The webview talks to Rust through typed `invoke` commands; generated audio is served through Tauri's asset protocol. Data stays in `~/.yappy`.
 
-**Status:** Phases 0–4.5 complete (spike, Rust core, TTS and voices, frontend bridge, desktop polish and macOS installer, first-run model setup splash). Phase 5 (Windows) is next.
+**Status:** Phases 0–4.6 complete (spike, Rust core, TTS and voices, frontend bridge, desktop polish and macOS installer, first-run model bundle download and setup splash, public releases). Phase 5 (Windows) is next.
 
 ---
 
@@ -13,7 +13,7 @@
 - **Tauri v2 + Rust backend, keep the React UI.** No full native/GPUI rewrite.
 - **No Node runtime in the shipped app.** Next.js runs only at build time via `output: "export"`.
 - **Data location stays `~/.yappy`** so existing voices, renders, previews, and logs keep working.
-- **macOS first.** Windows packaging lands once `pocket-tts.exe` is available.
+- **macOS first.** Windows packaging lands once the Windows speech engine binary is available.
 - **Spike before port.** Do not port the full backend until the Phase 0 gates pass.
 - **No localhost HTTP server** in the final app. Rust commands replace `app/api/*`.
 - **UI stays as-is.** Drawer, advanced controls, waveform, flight animation, toasts, playback coordination are preserved.
@@ -22,7 +22,7 @@
 
 - `main` is clean and includes the home redesign, voice previews/caching, deletion, advanced controls (temperature + noise clamp with per-control reset), inline latest audio, header history drawer, flight animation, and favicons.
 - Checks: `pnpm test` (35 tests), `pnpm lint`, `pnpm exec tsc --noEmit` all pass.
-- Rust checks: `cargo test --manifest-path src-tauri/Cargo.toml` (60 tests) passes.
+- Rust checks: `cargo test --manifest-path src-tauri/Cargo.toml` (65 tests) passes.
 - Rust 1.100.1 with `aarch64-apple-darwin` installed.
 - Node 24 and pnpm 12 are available for builds.
 
@@ -35,7 +35,7 @@ React UI (Next static export, out/)
 Rust backend (src-tauri)
   ├── SQLite (rusqlite)          → ~/.yappy/yappy.sqlite
   ├── voice files / outputs      → ~/.yappy/...
-  ├── pocket-tts process         → bundled per platform
+  ├── speech engine process      → bundled per platform
   ├── preview cache              → ~/.yappy/previews
   ├── model cache                → ~/.yappy/models (HF_HUB_CACHE)
   ├── logging                    → ~/.yappy/logs/yappy.log
@@ -51,7 +51,7 @@ Rust backend (src-tauri)
   voices/<id>/voice.safetensors reusable voice state
   outputs/<id>.wav              generated audio
   previews/<hash>.wav           cached voice previews
-  models/                       Pocket TTS Hugging Face cache
+  models/                       model cache (downloaded bundle)
   logs/yappy.log                structured log
 ```
 
@@ -137,7 +137,7 @@ app/api/*                                   (removed)
 - [x] Resolve `POCKET_TTS_BIN` → dev `bin/` → bundled resources; handle `pocket-tts.exe`.
 - [x] `add_voice`: copy source, run `export-voice`, store tensor, clean up on failure.
 - [x] `preview_voice`: generate/cache in `previews/<sha256>.wav`; delete cache with the voice.
-- [x] `generate`: spawn Pocket TTS with text, voice, temperature, noise clamp, timeout, tensor→source fallback, output validation.
+- [x] `generate`: spawn the speech engine with text, voice, temperature, noise clamp, timeout, tensor→source fallback, output validation.
 - [x] `delete_generation`, `delete_voice` with path-traversal protection.
 - [x] Asset scope restricted to `~/.yappy/outputs` and `~/.yappy/previews`.
 - [x] Rust tests for command construction, fallback, cache keys, and deletion.
@@ -162,17 +162,24 @@ app/api/*                                   (removed)
 
 ## Phase 4.5 — First-Run Model Setup (complete)
 
-- [x] Model readiness check for both Pocket TTS model repos; legacy `~/.cache/huggingface/hub` Pocket TTS folders migrate into `~/.yappy/models`.
-- [x] Pass `HF_HUB_CACHE` / `HUGGINGFACE_HUB_CACHE` to every `pocket-tts` child process so models live under `~/.yappy/models`.
-- [x] Warm-up job runs preset generation plus voice export/verification; parses Pocket TTS output for loading/preparing stages and watches cache size.
+- [x] Model readiness check for base weights, tokenizer, voice-cloning weights, and preset voices; legacy `~/.cache/huggingface/hub` model folders migrate into `~/.yappy/models`.
+- [x] Pass `HF_HUB_CACHE` / `HUGGINGFACE_HUB_CACHE` to every speech engine child process so models live under `~/.yappy/models`.
+- [x] Warm-up job runs preset generation plus voice export/verification; parses engine output for loading/preparing stages and watches cache size.
 - [x] Tauri events (`model-progress`) plus `get_model_status`, `prepare_model`, `open_logs_folder` commands; model-dependent commands return `model_not_ready` until ready.
-- [x] Dedicated animated splash screen (checking, downloading, loading, warming up, error/retry) with elapsed time and optional downloaded MB; main studio stays clean.
-- [x] Gated `kyutai/pocket-tts` cloning model failure is non-fatal for preset voices and produces a clear Hugging Face access message on voice upload.
+- [x] Dedicated animated splash screen (checking, downloading, loading, warming up, error/retry) with elapsed time, real progress, and downloaded MB; main studio stays clean.
 - [x] Tests for readiness, cache sizing, migration, stage parsing, warm-up process, runner env, bridge commands/events, and error mapping.
+
+## Phase 4.6 — Model Bundle Download and Releases (complete)
+
+- [x] Prepare `yappy-models.zip` (both weight sets, tokenizer, all 27 preset voices) and publish it on the `models-v1` GitHub release.
+- [x] First-run downloader fetches the pinned bundle URL with Range resume, emits byte progress against `totalBytes`, verifies exact size and SHA-256, unpacks safely into `~/.yappy/models`, and removes the archive.
+- [x] Run local warm-up with `HF_HUB_OFFLINE=1` so the engine never contacts an external service; voice cloning works with no account or login.
+- [x] Publish `v0.1.0` release with the macOS DMG and update README installation instructions (including Gatekeeper/xattr).
+- [x] Tests for HTTP download, checksum mismatch, archive path safety, extraction, progress totals, and offline warm-up.
 
 ## Phase 5 — Windows
 
-- Add `pocket-tts.exe` and target-specific resource layout.
+- Add the Windows speech engine binary and target-specific resource layout.
 - Tauri NSIS/MSI build; WebView2 bootstrapper if needed.
 - Verify paths, stderr handling, SQLite, audio, and installer on Windows.
 - Document Defender/SmartScreen behavior.
@@ -202,6 +209,7 @@ pnpm tauri build
 - Tauri asset protocol range/seek behavior in WKWebView (Phase 0 gate).
 - Static export incompatibility with Next flags and route handlers (Phase 0 gate).
 - Windows TTS binary behavior and WebView2 availability (Phase 5).
+- Model bundle release (`models-v1`) must remain published; the app downloads from its permanent asset URL.
 - Rust SQLite/file-permission edge cases with existing data (Phase 1).
 - `next/font/google` needs network at build time; self-host if offline builds matter.
 - Unsigned macOS apps require a manual first-launch confirmation.

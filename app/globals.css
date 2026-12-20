@@ -265,3 +265,8 @@
   transform: none;
   animation: none;
 }
+
+.splash-progress-fill.is-determinate {
+  animation: none;
+  transition: width 0.25s ease-out;
+}

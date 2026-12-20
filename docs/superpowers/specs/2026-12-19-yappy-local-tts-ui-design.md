@@ -1,4 +1,4 @@
-# Yappy Local Pocket TTS UI — Design
+# Yappy Local Speech UI — Design
 
 ## Intent
 
@@ -16,14 +16,14 @@ Build a local-only web UI for entering text, managing reference voices, generati
 
 - Cloud accounts, remote hosting, multi-user access, or a hosted database.
 - Model training, advanced sampling controls, streaming, or editing audio.
-- Managing built-in Pocket TTS voices in the first version; uploaded voices are the library scope.
+- Managing built-in speech engine voices in the first version; uploaded voices are the library scope.
 
 ## User experience
 
 A responsive single page has a text editor, a voice selector/library, an audio upload-and-name flow, and a prominent Generate button. After generation, the new WAV appears in a history list with an audio player and download action. Voice uploads are retained and can be selected on later launches. Keep the visual design intentionally minimal and easy for a designer to restyle later: semantic HTML controls, clear labels, basic spacing, and unembellished loading/error/success states.
 
 ```text
-Pocket TTS                                      Local library
+Yappy                                           Local library
 ┌───────────────────────────────┐  ┌─────────────────────────┐
 │ Text to speak                 │  │ Saved voices            │
 │                               │  │ • Voice name  [selected]│
@@ -38,7 +38,7 @@ Recent generations
 ## Approaches considered
 
 1. **Next.js route handlers invoke the bundled CLI (chosen).** The app owns upload validation, SQLite metadata, filesystem persistence, and invocation of `generate`/`export-voice`. It is the smallest fit for this local app and uses the existing executable. Pass fixed argument arrays (never a shell command string), and resolve voice paths from trusted database records.
-2. **Run Pocket TTS `serve` and proxy its HTTP API.** The server keeps the model warm between requests, but adds a second process lifecycle and an API integration. The first release can use the existing CLI without managing a daemon.
+2. **Run the speech engine `serve` and proxy its HTTP API.** The server keeps the model warm between requests, but adds a second process lifecycle and an API integration. The first release can use the existing CLI without managing a daemon.
 3. **Run TTS entirely in the browser.** This avoids a server subprocess but is a different runtime and model integration than the bundled binary, so it does not fit the requested project setup.
 
 The user approved the direct CLI approach and asked for persistent reusable voices and SQLite history.
@@ -58,7 +58,7 @@ The user approved the direct CLI approach and asked for persistent reusable voic
 
 ## Constraints and failure behavior
 
-- The bundled command is Pocket TTS 3.3.0. Its help exposes `export-voice <audio> <export>` and `generate --text`, `--voice`, and `--output-path`; its `serve --default-voice` explicitly accepts `.safetensors`. The upstream Pocket TTS documentation describes exported voice states as reusable and says the standalone binary reads exported voice files. Implementation must verify the bundled `generate --voice` path accepts exported `.safetensors`; if it does not, generation must use the persisted original audio as the supported fallback while retaining the exported reusable tensor.
+- The bundled command is speech engine 3.3.0. Its help exposes `export-voice <audio> <export>` and `generate --text`, `--voice`, and `--output-path`; its `serve --default-voice` explicitly accepts `.safetensors`. The upstream documentation describes exported voice states as reusable and says the standalone binary reads exported voice files. Implementation must verify the bundled `generate --voice` path accepts exported `.safetensors`; if it does not, generation must use the persisted original audio as the supported fallback while retaining the exported reusable tensor.
 - File uploads are local data: validate extension/MIME and enforce a bounded maximum size before writing. Use server-generated IDs and storage names rather than trusting supplied filenames.
 - A failed export or generation must not leave a selectable voice or a successful history row. Error messages must be useful without exposing absolute home-directory paths or raw internal stack traces.
 - All file serving routes must constrain resolved paths to `~/.yappy`.

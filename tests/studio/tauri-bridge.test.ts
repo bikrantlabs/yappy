@@ -147,6 +147,7 @@ describe("Tauri studio bridge", () => {
       state: "missing",
       stage: null,
       downloadedBytes: 0,
+      totalBytes: 492054522,
       cloningReady: false,
       message: null,
     };
@@ -182,8 +183,8 @@ describe("Tauri studio bridge", () => {
     });
     await expect(deleteVoice("missing")).rejects.toThrow("That saved voice could not be found.");
 
-    invokeMock.mockRejectedValueOnce("Pocket TTS command failed.");
-    await expect(deleteGeneration("missing")).rejects.toThrow("Pocket TTS command failed.");
+    invokeMock.mockRejectedValueOnce("The speech engine command failed.");
+    await expect(deleteGeneration("missing")).rejects.toThrow("The speech engine command failed.");
 
     invokeMock.mockRejectedValueOnce({ code: "internal" });
     await expect(listVoices()).rejects.toThrow("The request could not be completed.");

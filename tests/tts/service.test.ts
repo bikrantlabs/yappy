@@ -52,7 +52,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("Pocket TTS service", () => {
+describe("speech service", () => {
   it("exports and persists a reusable voice while keeping unsafe filenames inside the data root", async () => {
     const { dataDir, service } = makeService();
     const voice = await service.addVoice(audioUpload({ fileName: "../../voice.wav" }));
@@ -87,7 +87,7 @@ describe("Pocket TTS service", () => {
     expect(reopened.listGenerations()).toEqual([generation]);
   });
 
-  it("passes custom temperature and noise clamp to Pocket TTS and rejects out-of-range values", async () => {
+  it("passes custom temperature and noise clamp to the speech engine and rejects out-of-range values", async () => {
     const runCommand = vi.fn(makeRunner());
     const { service } = makeService(makeTemporaryDirectory(), runCommand);
 
@@ -103,7 +103,7 @@ describe("Pocket TTS service", () => {
     expect(runCommand).not.toHaveBeenCalled();
   });
 
-  it("generates with Pocket TTS preset voices by their built-in names", async () => {
+  it("generates with built-in preset voices by their names", async () => {
     const runCommand = vi.fn(makeRunner());
     const { service } = makeService(makeTemporaryDirectory(), runCommand);
 
@@ -125,7 +125,7 @@ describe("Pocket TTS service", () => {
       calls.push(args);
       const voicePath = args[args.indexOf("--voice") + 1];
       if (voicePath.endsWith(".safetensors")) {
-        throw new PocketTtsCommandError("Pocket TTS command failed.", "Unsupported safetensors voice format.");
+        throw new PocketTtsCommandError("The speech engine command failed.", "Unsupported safetensors voice format.");
       }
       writeFileSync(args[args.indexOf("--output-path") + 1], Buffer.from("wave-audio"));
     };
@@ -150,7 +150,7 @@ describe("Pocket TTS service", () => {
     expect(runCommand).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects an empty or unknown-voice generation before invoking Pocket TTS", async () => {
+  it("rejects an empty or unknown-voice generation before invoking the speech engine", async () => {
     const runCommand = vi.fn(makeRunner());
     const { service } = makeService(makeTemporaryDirectory(), runCommand);
 
@@ -202,7 +202,7 @@ describe("Pocket TTS service", () => {
     expect(readdirSync(join(dataDir, "outputs"))).toEqual([]);
   });
 
-  it("does not add history when Pocket TTS exits without writing an output file", async () => {
+  it("does not add history when the speech engine exits without writing an output file", async () => {
     const runCommand: PocketTtsRunner = async (_executable, args) => {
       if (args[0] === "export-voice") writeFileSync(args[2], Buffer.from("safe-tensor"));
     };

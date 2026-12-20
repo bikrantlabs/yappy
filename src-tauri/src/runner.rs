@@ -55,7 +55,7 @@ impl PocketTtsRunner for SystemRunner {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|error| {
-                RunnerError::new(format!("Could not start Pocket TTS: {error}"), "")
+                RunnerError::new(format!("Could not start the speech engine: {error}"), "")
             })?;
 
         let stdout = child.stdout.take();
@@ -83,7 +83,10 @@ impl PocketTtsRunner for SystemRunner {
                     if status.success() {
                         return Ok(());
                     }
-                    return Err(RunnerError::new("Pocket TTS command failed.", stderr));
+                    return Err(RunnerError::new(
+                        "The speech engine command failed.",
+                        stderr,
+                    ));
                 }
                 Ok(None) => {
                     if Instant::now() >= deadline {
@@ -91,7 +94,10 @@ impl PocketTtsRunner for SystemRunner {
                         let _ = child.wait();
                         let _ = stdout_reader.join();
                         let stderr = stderr_reader.join().unwrap_or_default();
-                        return Err(RunnerError::new("Pocket TTS command timed out.", stderr));
+                        return Err(RunnerError::new(
+                            "The speech engine command timed out.",
+                            stderr,
+                        ));
                     }
                     thread::sleep(Duration::from_millis(10));
                 }
@@ -101,7 +107,7 @@ impl PocketTtsRunner for SystemRunner {
                     let _ = stdout_reader.join();
                     let stderr = stderr_reader.join().unwrap_or_default();
                     return Err(RunnerError::new(
-                        format!("Could not wait for Pocket TTS: {error}"),
+                        format!("Could not wait for the speech engine: {error}"),
                         stderr,
                     ));
                 }
@@ -202,6 +208,7 @@ pub fn model_cache_env(data_dir: &Path) -> Vec<(OsString, OsString)> {
             OsString::from("HF_HUB_DISABLE_TELEMETRY"),
             OsString::from("1"),
         ),
+        (OsString::from("HF_HUB_OFFLINE"), OsString::from("1")),
     ]
 }
 
@@ -259,13 +266,6 @@ pub fn generate_args(
         output.to_string_lossy().into_owned(),
         "--quiet".to_string(),
     ]
-}
-
-pub fn is_cloning_model_unavailable(error: &RunnerError) -> bool {
-    let stderr = error.stderr.to_ascii_lowercase();
-    stderr.contains("could not download the weights for the model with voice cloning")
-        || stderr.contains("accept the terms")
-        || (stderr.contains("kyutai/pocket-tts") && stderr.contains("auth login"))
 }
 
 pub fn is_tensor_format_error(error: &RunnerError) -> bool {
@@ -393,6 +393,7 @@ mod tests {
             Some("/Users/tester/.yappy/models")
         );
         assert_eq!(get("HF_HUB_DISABLE_TELEMETRY").as_deref(), Some("1"));
+        assert_eq!(get("HF_HUB_OFFLINE").as_deref(), Some("1"));
     }
 
     #[test]
@@ -428,7 +429,7 @@ mod tests {
 
     #[test]
     fn detects_tensor_format_errors_from_stderr() {
-        let error = |stderr: &str| RunnerError::new("Pocket TTS command failed.", stderr);
+        let error = |stderr: &str| RunnerError::new("The speech engine command failed.", stderr);
         assert!(is_tensor_format_error(&error(
             "Not a safetensors file: bad header"
         )));
@@ -439,20 +440,6 @@ mod tests {
             "safetensors: unsupported dtype"
         )));
         assert!(!is_tensor_format_error(&error("some unrelated failure")));
-    }
-
-    #[test]
-    fn detects_gated_voice_cloning_model_errors() {
-        let error = |stderr: &str| RunnerError::new("Pocket TTS command failed.", stderr);
-        assert!(is_cloning_model_unavailable(&error(
-            "ERROR: We could not download the weights for the model with voice cloning, but you're trying to use voice cloning."
-        )));
-        assert!(is_cloning_model_unavailable(&error(
-            "go to https://huggingface.co/kyutai/pocket-tts and accept the terms, then make sure you're logged in locally with `uvx hf auth login`."
-        )));
-        assert!(!is_cloning_model_unavailable(&error(
-            "Not a safetensors file: bad header"
-        )));
     }
 
     #[cfg(unix)]
@@ -494,7 +481,7 @@ mod tests {
                 std::time::Duration::from_secs(2),
             )
             .expect_err("failure");
-        assert_eq!(failure.message, "Pocket TTS command failed.");
+        assert_eq!(failure.message, "The speech engine command failed.");
         assert!(failure.stderr.contains("Unsupported safetensors"));
         assert!(is_tensor_format_error(&failure));
 

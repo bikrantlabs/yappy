@@ -107,20 +107,14 @@ impl TtsService {
             let env = runner::model_cache_env(&self.data_dir);
             self.runner
                 .run(&self.cli_path, &args, &env, self.timeout)
-                .map_err(|error| {
-                    if runner::is_cloning_model_unavailable(&error) {
-                        AppError::pocket_tts_failed(
-                            "Voice cloning needs Hugging Face access. Accept the terms for kyutai/pocket-tts on Hugging Face and sign in with `hf auth login`, then try again.",
-                        )
-                    } else {
-                        AppError::pocket_tts_failed(
-                            "Pocket TTS could not prepare this voice. Check that the audio file is readable.",
-                        )
-                    }
+                .map_err(|_| {
+                    AppError::pocket_tts_failed(
+                        "Yappy could not prepare this voice. Check that the audio file is readable.",
+                    )
                 })?;
             if !is_non_empty_file(&tensor_target) {
                 return Err(AppError::pocket_tts_failed(
-                    "Pocket TTS could not prepare this voice. Check that the audio file is readable.",
+                    "Yappy could not prepare this voice. Check that the audio file is readable.",
                 ));
             }
             paths::set_private_file_permissions(&tensor_target)?;
@@ -383,10 +377,10 @@ impl TtsService {
                 );
                 self.runner
                     .run(&self.cli_path, &args, &env, self.timeout)
-                    .map_err(|_| AppError::pocket_tts_failed("Pocket TTS command failed."))?;
+                    .map_err(|_| AppError::pocket_tts_failed("Speech generation failed."))?;
             }
             Err(_) => {
-                return Err(AppError::pocket_tts_failed("Pocket TTS command failed."));
+                return Err(AppError::pocket_tts_failed("Speech generation failed."));
             }
         }
 
@@ -719,7 +713,10 @@ mod tests {
             if args[0] == "export-voice" {
                 fs::write(&args[2], b"partial tensor").expect("partial tensor");
             }
-            Err(RunnerError::new("Pocket TTS command failed.", "bad audio"))
+            Err(RunnerError::new(
+                "The speech engine command failed.",
+                "bad audio",
+            ))
         });
         let service = TtsService::with_runner(
             data.path().to_path_buf(),
@@ -735,7 +732,7 @@ mod tests {
         assert_eq!(error.status, 502);
         assert_eq!(
             error.message,
-            "Pocket TTS could not prepare this voice. Check that the audio file is readable."
+            "Yappy could not prepare this voice. Check that the audio file is readable."
         );
         let connection = db::open(data.path()).expect("open db");
         assert!(db::list_voices(&connection).expect("voices").is_empty());
@@ -748,13 +745,13 @@ mod tests {
     }
 
     #[test]
-    fn add_voice_explains_when_voice_cloning_model_is_gated() {
+    fn add_voice_reports_a_readable_error_when_export_fails() {
         let data = tempfile::tempdir().expect("data dir");
         let (_source_dir, source) = make_source("voice.wav", b"reference-audio");
         let (runner, _calls) = fake_runner(|_| {
             Err(RunnerError::new(
-                "Pocket TTS command failed.",
-                "ERROR: We could not download the weights for the model with voice cloning, but you're trying to use voice cloning. If you want access to the model with voice cloning, go to https://huggingface.co/kyutai/pocket-tts and accept the terms, then make sure you're logged in locally with `uvx hf auth login`.",
+                "The speech engine command failed.",
+                "ERROR: We could not download the weights for the model with voice cloning, but you're trying to use voice cloning.",
             ))
         });
         let service = TtsService::with_runner(
@@ -766,10 +763,12 @@ mod tests {
 
         let error = service
             .add_voice("Voice", &source)
-            .expect_err("gated cloning model");
+            .expect_err("export fails");
         assert_eq!(error.code, ErrorCode::PocketTtsFailed);
-        assert!(error.message.contains("Hugging Face access"));
-        assert!(error.message.contains("hf auth login"));
+        assert_eq!(
+            error.message,
+            "Yappy could not prepare this voice. Check that the audio file is readable."
+        );
     }
 
     #[test]
@@ -833,7 +832,7 @@ mod tests {
         let data = tempfile::tempdir().expect("data dir");
         let (runner, _calls) = fake_runner(|_| {
             Err(RunnerError::new(
-                "Pocket TTS command failed.",
+                "The speech engine command failed.",
                 "preview failed",
             ))
         });
@@ -966,7 +965,7 @@ mod tests {
                 let voice_path = arg_after(args, "--voice");
                 if voice_path.ends_with(".safetensors") {
                     return Err(RunnerError::new(
-                        "Pocket TTS command failed.",
+                        "The speech engine command failed.",
                         "Unsupported safetensors voice format.",
                     ));
                 }
@@ -1038,7 +1037,10 @@ mod tests {
                 return Ok(());
             }
             fs::write(arg_after(args, "--output-path"), b"partial wav").expect("partial");
-            Err(RunnerError::new("Pocket TTS command failed.", "boom"))
+            Err(RunnerError::new(
+                "The speech engine command failed.",
+                "boom",
+            ))
         });
         let service = TtsService::with_runner(
             data.path().to_path_buf(),

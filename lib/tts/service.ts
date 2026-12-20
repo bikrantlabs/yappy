@@ -159,7 +159,7 @@ export function createTtsService(options: CreateTtsServiceOptions = {}): TtsServ
       } catch {
         rmSync(voiceDirectory, { recursive: true, force: true });
         throw new TtsServiceError(
-          "Pocket TTS could not prepare this voice. Check that the audio file is readable.",
+          "Yappy could not prepare this voice. Check that the audio file is readable.",
           502,
           "pocket_tts_failed",
         );

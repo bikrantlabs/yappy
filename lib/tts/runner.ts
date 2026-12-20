@@ -34,7 +34,7 @@ export const runPocketTts: PocketTtsRunner = (executable, args, timeoutMs) =>
         if (error) {
           rejectCommand(
             new PocketTtsCommandError(
-              "Pocket TTS command failed.",
+              "The speech engine command failed.",
               typeof stderr === "string" ? stderr : "",
             ),
           );
