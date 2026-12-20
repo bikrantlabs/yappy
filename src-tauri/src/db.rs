@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::error::AppError;
 use crate::{paths, presets};
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceDto {
     pub id: String,
@@ -15,7 +15,7 @@ pub struct VoiceDto {
     pub created_at: i64,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GenerationDto {
     pub id: String,
@@ -24,6 +24,114 @@ pub struct GenerationDto {
     pub voice_name: String,
     pub created_at: i64,
     pub audio_path: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VoiceRecord {
+    pub id: String,
+    pub name: String,
+    pub source_path: String,
+    pub tensor_path: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GenerationRecord {
+    pub id: String,
+    pub text: String,
+    pub voice_id: String,
+    pub voice_name: String,
+    pub output_path: String,
+    pub created_at: i64,
+}
+
+pub fn insert_voice(connection: &Connection, voice: &VoiceRecord) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO voices (id, name, source_path, tensor_path, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            voice.id,
+            voice.name,
+            voice.source_path,
+            voice.tensor_path,
+            voice.created_at
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn find_voice(connection: &Connection, id: &str) -> Result<Option<VoiceRecord>, AppError> {
+    let voice = connection
+        .query_row(
+            "SELECT id, name, source_path, tensor_path, created_at
+             FROM voices WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(VoiceRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    source_path: row.get(2)?,
+                    tensor_path: row.get(3)?,
+                    created_at: row.get(4)?,
+                })
+            },
+        )
+        .optional()?;
+    Ok(voice)
+}
+
+pub fn delete_voice(connection: &Connection, id: &str) -> Result<bool, AppError> {
+    let changes = connection.execute("DELETE FROM voices WHERE id = ?1", params![id])?;
+    Ok(changes > 0)
+}
+
+pub fn insert_generation(
+    connection: &Connection,
+    generation: &GenerationRecord,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO generations
+          (id, text, voice_id, voice_name, output_path, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            generation.id,
+            generation.text,
+            generation.voice_id,
+            generation.voice_name,
+            generation.output_path,
+            generation.created_at
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn find_generation(
+    connection: &Connection,
+    id: &str,
+) -> Result<Option<GenerationRecord>, AppError> {
+    let generation = connection
+        .query_row(
+            "SELECT id, text, voice_id, voice_name, output_path, created_at
+             FROM generations WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(GenerationRecord {
+                    id: row.get(0)?,
+                    text: row.get(1)?,
+                    voice_id: row.get(2)?,
+                    voice_name: row.get(3)?,
+                    output_path: row.get(4)?,
+                    created_at: row.get(5)?,
+                })
+            },
+        )
+        .optional()?;
+    Ok(generation)
+}
+
+pub fn delete_generation(connection: &Connection, id: &str) -> Result<bool, AppError> {
+    let changes = connection.execute("DELETE FROM generations WHERE id = ?1", params![id])?;
+    Ok(changes > 0)
 }
 
 fn sidecar_path(database_path: &Path, suffix: &str) -> PathBuf {
@@ -173,7 +281,7 @@ pub fn list_generations(connection: &Connection) -> Result<Vec<GenerationDto>, A
 mod tests {
     use super::*;
 
-    fn insert_voice(connection: &Connection, id: &str, name: &str, created_at: i64) {
+    fn insert_voice_row(connection: &Connection, id: &str, name: &str, created_at: i64) {
         connection
             .execute(
                 "INSERT INTO voices (id, name, source_path, tensor_path, created_at)
@@ -189,7 +297,7 @@ mod tests {
             .expect("insert voice");
     }
 
-    fn insert_generation(
+    fn insert_generation_row(
         connection: &Connection,
         id: &str,
         voice_id: &str,
@@ -307,12 +415,12 @@ mod tests {
     fn lists_records_newest_first_with_id_tiebreak() {
         let directory = tempfile::tempdir().expect("temp");
         let connection = open(directory.path()).expect("open");
-        insert_voice(&connection, "voice-a", "Older A", 100);
-        insert_voice(&connection, "voice-z", "Older Z", 100);
-        insert_voice(&connection, "voice-new", "Newest", 200);
-        insert_generation(&connection, "gen-a", "voice-a", "Older A", 100);
-        insert_generation(&connection, "gen-z", "voice-z", "Older Z", 100);
-        insert_generation(&connection, "gen-new", "voice-new", "Newest", 200);
+        insert_voice_row(&connection, "voice-a", "Older A", 100);
+        insert_voice_row(&connection, "voice-z", "Older Z", 100);
+        insert_voice_row(&connection, "voice-new", "Newest", 200);
+        insert_generation_row(&connection, "gen-a", "voice-a", "Older A", 100);
+        insert_generation_row(&connection, "gen-z", "voice-z", "Older Z", 100);
+        insert_generation_row(&connection, "gen-new", "voice-new", "Newest", 200);
 
         let voices = list_voices(&connection).expect("voices");
         assert_eq!(
@@ -354,8 +462,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("temp");
         {
             let connection = open(directory.path()).expect("open");
-            insert_voice(&connection, "voice-1", "Keep me", 123);
-            insert_generation(&connection, "gen-1", "voice-1", "Keep me", 456);
+            insert_voice_row(&connection, "voice-1", "Keep me", 123);
+            insert_generation_row(&connection, "gen-1", "voice-1", "Keep me", 456);
         }
         let connection = open(directory.path()).expect("reopen");
         let preset_count: i64 = connection
@@ -458,5 +566,47 @@ mod tests {
             "Yappy database files cannot be symbolic links."
         );
         assert!(!target.exists());
+    }
+
+    #[test]
+    fn inserts_finds_and_deletes_voices_and_generations() {
+        let directory = tempfile::tempdir().expect("temp");
+        let connection = open(directory.path()).expect("open");
+        let voice = VoiceRecord {
+            id: "voice-1".into(),
+            name: "Voice".into(),
+            source_path: "/tmp/source.wav".into(),
+            tensor_path: "/tmp/voice.safetensors".into(),
+            created_at: 100,
+        };
+        insert_voice(&connection, &voice).expect("insert voice");
+        assert_eq!(
+            find_voice(&connection, "voice-1").expect("find"),
+            Some(voice.clone())
+        );
+        assert_eq!(find_voice(&connection, "missing").expect("missing"), None);
+
+        let generation = GenerationRecord {
+            id: "gen-1".into(),
+            text: "Hello".into(),
+            voice_id: "voice-1".into(),
+            voice_name: "Voice".into(),
+            output_path: "/tmp/render.wav".into(),
+            created_at: 200,
+        };
+        insert_generation(&connection, &generation).expect("insert generation");
+        assert_eq!(
+            find_generation(&connection, "gen-1").expect("find"),
+            Some(generation)
+        );
+        assert_eq!(
+            find_generation(&connection, "missing").expect("missing"),
+            None
+        );
+
+        assert!(delete_generation(&connection, "gen-1").expect("delete generation"));
+        assert!(!delete_generation(&connection, "gen-1").expect("delete again"));
+        assert!(delete_voice(&connection, "voice-1").expect("delete voice"));
+        assert!(!delete_voice(&connection, "voice-1").expect("delete again"));
     }
 }

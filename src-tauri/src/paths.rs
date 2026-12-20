@@ -1,6 +1,6 @@
 use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::error::AppError;
 
@@ -22,17 +22,14 @@ pub fn database_path(data_dir: &Path) -> PathBuf {
     data_dir.join("yappy.sqlite")
 }
 
-#[allow(dead_code)] // Phase 2 storage commands use these directories.
 pub fn voices_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("voices")
 }
 
-#[allow(dead_code)]
 pub fn outputs_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("outputs")
 }
 
-#[allow(dead_code)]
 pub fn previews_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("previews")
 }
@@ -93,6 +90,37 @@ pub fn reject_symlink(path: &Path, message: &str) -> Result<(), AppError> {
         }
     }
     Ok(())
+}
+
+pub fn ensure_storage_dir(data_dir: &Path, directory: &Path) -> Result<(), AppError> {
+    ensure_private_dir(data_dir, "Yappy data directory cannot be a symbolic link.")?;
+    ensure_private_dir(
+        directory,
+        "Yappy storage directories cannot be symbolic links.",
+    )?;
+    Ok(())
+}
+
+pub fn normalize_path(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !normalized.pop() {
+                    normalized.push("..");
+                }
+            }
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+    normalized
+}
+
+pub fn is_within_dir(root: &Path, path: &Path) -> bool {
+    let root = normalize_path(root);
+    let path = normalize_path(path);
+    path != root && path.starts_with(&root)
 }
 
 pub fn set_private_file_permissions(path: &Path) -> Result<(), AppError> {
@@ -195,5 +223,50 @@ mod tests {
             "Yappy database files cannot be symbolic links."
         );
         assert!(!target.exists());
+    }
+
+    #[test]
+    fn normalizes_paths_and_rejects_traversal_outside_root() {
+        let root = Path::new("/tmp/yappy-data/outputs");
+        assert!(is_within_dir(root, &root.join("render.wav")));
+        assert!(!is_within_dir(root, &root.join("../secrets.wav")));
+        assert!(!is_within_dir(root, &root.join("nested/../../secrets.wav")));
+        assert!(!is_within_dir(root, root));
+        assert!(!is_within_dir(
+            root,
+            Path::new("/tmp/yappy-data/outputs-evil/render.wav")
+        ));
+    }
+
+    #[test]
+    fn creates_private_storage_directory_and_refuses_symlinks() {
+        let data = tempfile::tempdir().expect("data");
+        let outputs = outputs_dir(data.path());
+        ensure_storage_dir(data.path(), &outputs).expect("outputs");
+        assert!(outputs.is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&outputs)
+                    .expect("metadata")
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o700
+            );
+        }
+
+        #[cfg(unix)]
+        {
+            let outside = tempfile::tempdir().expect("outside");
+            let linked = data.path().join("linked-outputs");
+            std::os::unix::fs::symlink(outside.path(), &linked).expect("symlink");
+            let error = ensure_storage_dir(data.path(), &linked).expect_err("symlink");
+            assert_eq!(
+                error.detail_message(),
+                "Yappy storage directories cannot be symbolic links."
+            );
+        }
     }
 }

@@ -39,6 +39,10 @@ impl AppError {
         Self::new(ErrorCode::InvalidInput, message, 400)
     }
 
+    pub fn invalid_input_with_status(message: impl Into<String>, status: u16) -> Self {
+        Self::new(ErrorCode::InvalidInput, message, status)
+    }
+
     pub fn upload_too_large() -> Self {
         Self::new(
             ErrorCode::UploadTooLarge,
@@ -68,6 +72,14 @@ impl AppError {
     #[allow(dead_code)]
     pub fn pocket_tts_failed(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::PocketTtsFailed, message, 502)
+    }
+
+    pub fn voice_export_missing() -> Self {
+        Self::new(
+            ErrorCode::PocketTtsFailed,
+            "This saved voice export is missing. Add the reference audio again to restore it.",
+            500,
+        )
     }
 
     pub fn internal(detail: impl Into<String>) -> Self {

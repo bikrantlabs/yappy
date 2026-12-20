@@ -26,7 +26,10 @@
       "devCsp": null,
       "assetProtocol": {
         "enable": true,
-        "scope": ["$HOME/.yappy/**"]
+        "scope": [
+          "$HOME/.yappy/outputs/**",
+          "$HOME/.yappy/previews/**"
+        ]
       }
     }
   },
