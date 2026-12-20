@@ -42,7 +42,7 @@ export function AddVoiceDialog({
       <DialogContent className="w-[calc(100%-2rem)] gap-5 rounded-[26px] border-2 border-border bg-card p-6 text-[15px] text-card-foreground shadow-[0_10px_0_0_var(--sticker-shadow)] sm:max-w-[560px] sm:p-8">
         <DialogHeader className="gap-2 pr-8">
           <DialogTitle className="text-[24px] font-bold leading-tight tracking-[-0.015em]">Add a voice to the kennel</DialogTitle>
-          <DialogDescription className="text-[15px] leading-relaxed text-muted-foreground">Upload a WAV or MP3 reference saved privately on this Mac.</DialogDescription>
+          <DialogDescription className="text-[15px] leading-relaxed text-muted-foreground">Upload a WAV or MP3 reference audio file.</DialogDescription>
         </DialogHeader>
         <form className="grid gap-5" onSubmit={handleSubmit}>
           <div className="grid gap-2">

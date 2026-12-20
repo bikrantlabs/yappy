@@ -86,8 +86,7 @@ function copyFor(status: ModelStatus | null) {
   if (status.state === "missing" || status.stage === "downloading" || status.stage === null) {
     return {
       title: "Downloading voice model",
-      description:
-        "First launch only — Yappy is fetching Pocket TTS and saving it in ~/.yappy/models. This can take about a minute.",
+      description: "First launch only - Yappy is downloading the models",
       status: "Downloading voice model…",
       stage: "downloading" as const,
     };
@@ -144,11 +143,8 @@ export function ModelSplash({ status, leaving, onRetry, onShowLogs }: ModelSplas
       ))}
 
       <div className="relative flex w-full max-w-md flex-col items-center text-center">
-        <div className="relative">
-          <span aria-hidden="true" className="splash-ring absolute inset-0 -m-5 rounded-[40px] border-2 border-dashed border-primary/30" />
-          <div className={`splash-bob relative grid size-32 place-items-center rounded-[32px] border-2 border-border bg-card shadow-[0_10px_0_0_var(--sticker-shadow)] ${isError ? "" : "splash-glow"}`}>
-            <YappyLogo className="h-auto w-28" />
-          </div>
+        <div className={`splash-bob relative grid size-32 place-items-center rounded-[32px] border-2 border-border bg-card shadow-[0_10px_0_0_var(--sticker-shadow)] ${isError ? "" : "splash-glow"}`}>
+          <YappyLogo className="h-auto w-28" />
         </div>
 
         <p className="mt-7 text-[13px] font-bold text-primary">Yappy</p>
@@ -222,11 +218,6 @@ export function ModelSplash({ status, leaving, onRetry, onShowLogs }: ModelSplas
             </div>
           </>
         )}
-
-        <p className="mt-8 flex items-center gap-1.5 text-[12px] text-muted-foreground">
-          <PawPrint size={13} className="text-primary/70" />
-          Audio stays on this Mac.
-        </p>
       </div>
     </div>
   );

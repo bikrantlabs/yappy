@@ -280,7 +280,7 @@ export default function TtsStudio() {
       });
       setGenerations((current) => [generation, ...current]);
       setLatestAudio(generation);
-      setNotice("Audio fetched and saved to your local history.");
+      setNotice("Audio fetched and saved to your history.");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not generate audio.");
     } finally {
@@ -425,7 +425,7 @@ export default function TtsStudio() {
               <X size={16} weight="bold" aria-hidden="true" />
             </DrawerClose>
           </div>
-          <DrawerDescription className="text-[13px] text-muted-foreground">Fetched audio saved locally on this Mac.</DrawerDescription>
+          <DrawerDescription className="text-[13px] text-muted-foreground">Fetched audio from your recent renders.</DrawerDescription>
         </DrawerHeader>
         <div className="voice-scrollbar min-h-0 flex-1 overflow-y-auto p-5">
           <GenerationHistory
