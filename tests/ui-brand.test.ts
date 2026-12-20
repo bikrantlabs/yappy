@@ -59,7 +59,8 @@ describe("Yappy lightweight brand contract", () => {
     expect(studio).toContain("pointer-events-none");
     expect(generator).toContain("size={112}");
     expect(generator).toContain("Sniffing out the right words");
-    expect(generator).toContain("Fetch audio");
+    expect(generator).toContain("Generate");
+    expect(generator).not.toContain("Fetch audio");
   });
 
   it("removes the old cobalt palette from the re-themed studio UI", async () => {

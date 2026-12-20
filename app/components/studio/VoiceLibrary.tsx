@@ -19,7 +19,7 @@ interface VoiceLibraryProps {
   onSelectedVoiceChange: (voiceId: string) => void;
   onVoiceNameChange: (name: string) => void;
   onPickVoiceFile: () => Promise<void>;
-  onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
+  onSubmit: (event: SubmitEvent<HTMLFormElement>) => Promise<string | null>;
   onDeleteVoice: (voiceId: string) => Promise<void>;
   onPreviewError: (message: string) => void;
 }

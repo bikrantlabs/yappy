@@ -134,34 +134,109 @@ export function DogBedIllustration({ className }: DecorProps) {
     <svg
       aria-hidden="true"
       focusable="false"
-      viewBox="0 0 120 72"
+      viewBox="0 0 140 84"
       className={cn("shrink-0", className)}
     >
-      <path
-        d="M12 46c0-9 8-15 18-15h60c10 0 18 6 18 15v8c0 5-4 8-9 8H21c-5 0-9-3-9-8v-8Z"
-        fill="var(--peach)"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M30 46c0-5 4-8 9-8h42c5 0 9 3 9 8v2c0 4-3 7-8 7H38c-5 0-8-3-8-7v-2Z"
-        fill="var(--card)"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinejoin="round"
-      />
-      <g transform="rotate(-12 60 45)">
-        <rect x="49" y="42" width="22" height="6" rx="3" fill="var(--gold)" stroke="var(--cocoa)" strokeWidth="2" />
-        <circle cx="48" cy="40.5" r="3.2" fill="var(--gold)" stroke="var(--cocoa)" strokeWidth="2" />
-        <circle cx="48" cy="49.5" r="3.2" fill="var(--gold)" stroke="var(--cocoa)" strokeWidth="2" />
-        <circle cx="72" cy="40.5" r="3.2" fill="var(--gold)" stroke="var(--cocoa)" strokeWidth="2" />
-        <circle cx="72" cy="49.5" r="3.2" fill="var(--gold)" stroke="var(--cocoa)" strokeWidth="2" />
+      <defs>
+        <linearGradient id="yappy-bed-bone-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#FFF3DA" />
+          <stop offset="0.55" stopColor="#F7D498" />
+          <stop offset="1" stopColor="#E8A55C" />
+        </linearGradient>
+        <clipPath id="yappy-bed-bone-clip">
+          <circle cx="15" cy="12" r="8.5" />
+          <circle cx="15" cy="28" r="8.5" />
+          <circle cx="81" cy="12" r="8.5" />
+          <circle cx="81" cy="28" r="8.5" />
+          <rect x="15" y="14" width="66" height="12" rx="5" />
+        </clipPath>
+        <linearGradient id="yappy-bed-rim" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#43B3BF" />
+          <stop offset="1" stopColor="#1F8794" />
+        </linearGradient>
+        <linearGradient id="yappy-bed-basin" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#F6D3AC" />
+          <stop offset="0.35" stopColor="#FBE3C6" />
+          <stop offset="1" stopColor="#FFF0DC" />
+        </linearGradient>
+        <clipPath id="yappy-bed-basin-clip">
+          <rect x="12.5" y="38.5" width="115" height="28" rx="14" />
+        </clipPath>
+      </defs>
+
+      <ellipse cx="70" cy="76.5" rx="56" ry="3" fill="#4A2A1C" opacity="0.12" />
+
+      <rect x="8" y="34" width="124" height="36" rx="18" fill="url(#yappy-bed-rim)" />
+      <rect x="8" y="34" width="124" height="36" rx="18" fill="none" stroke="#17717D" strokeWidth="1" />
+      <path d="M22 36.6 H118" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" opacity="0.45" />
+
+      <rect x="12.5" y="38.5" width="115" height="28" rx="14" fill="url(#yappy-bed-basin)" />
+      <g clipPath="url(#yappy-bed-basin-clip)">
+        <rect x="12" y="38" width="116" height="4.5" fill="#D9904A" opacity="0.28" />
+        <path d="M24 62.5 H116" stroke="#E5B887" strokeWidth="1" strokeDasharray="2.2 3" strokeLinecap="round" opacity="0.8" />
+        <g fill="#E8B98A" opacity="0.55">
+          <ellipse cx="29" cy="54.5" rx="2.2" ry="1.8" />
+          <circle cx="25.6" cy="51.6" r="0.9" />
+          <circle cx="28.2" cy="50.4" r="0.9" />
+          <circle cx="30.8" cy="50.4" r="0.9" />
+          <circle cx="33.4" cy="51.6" r="0.9" />
+        </g>
       </g>
-      <g fill="var(--muted-foreground)" fontFamily="system-ui, sans-serif" fontWeight="700">
-        <text x="88" y="20" fontSize="9">z</text>
-        <text x="97" y="15" fontSize="12">z</text>
-        <text x="108" y="9" fontSize="15">z</text>
+
+      <g className="dog-bed-bone">
+        <ellipse cx="71" cy="62" rx="22" ry="2.2" fill="#B9763A" opacity="0.28" />
+        <g transform="translate(70 52) scale(0.5) rotate(-6) translate(-48 -22)">
+          <g fill="#4A2A1C" stroke="#4A2A1C" strokeWidth="5.5" strokeLinejoin="round">
+            <circle cx="15" cy="12" r="8.5" />
+            <circle cx="15" cy="28" r="8.5" />
+            <circle cx="81" cy="12" r="8.5" />
+            <circle cx="81" cy="28" r="8.5" />
+            <rect x="15" y="14" width="66" height="12" rx="5" />
+          </g>
+          <g fill="url(#yappy-bed-bone-fill)">
+            <circle cx="15" cy="12" r="8.5" />
+            <circle cx="15" cy="28" r="8.5" />
+            <circle cx="81" cy="12" r="8.5" />
+            <circle cx="81" cy="28" r="8.5" />
+            <rect x="15" y="14" width="66" height="12" rx="5" />
+          </g>
+          <g clipPath="url(#yappy-bed-bone-clip)">
+            <path d="M8 36.5 Q48 31 88 36.5 L88 44 L8 44 Z" fill="#D9904A" opacity="0.35" />
+            <rect x="15" y="22.5" width="66" height="3.5" fill="#D9904A" opacity="0.28" />
+            <ellipse cx="22" cy="20" rx="3.2" ry="4.5" fill="#D9904A" opacity="0.22" />
+            <ellipse cx="74" cy="20" rx="3.2" ry="4.5" fill="#D9904A" opacity="0.22" />
+          </g>
+          <g fill="none" stroke="#FFFFFF" strokeLinecap="round" opacity="0.7">
+            <path d="M26 16.8 H70" strokeWidth="2" />
+            <path d="M9.5 9.5 Q11.5 6.5 15 6.2" strokeWidth="1.8" />
+            <path d="M75.5 9.5 Q77.5 6.5 81 6.2" strokeWidth="1.8" />
+            <path d="M9.5 25.5 Q11 23.5 13.5 23" strokeWidth="1.4" opacity="0.6" />
+            <path d="M75.5 25.5 Q77 23.5 79.5 23" strokeWidth="1.4" opacity="0.6" />
+          </g>
+          <g fill="#C98A4A" opacity="0.55">
+            <circle cx="12" cy="14" r="0.9" />
+            <circle cx="18.5" cy="9" r="0.7" />
+            <circle cx="14" cy="31.5" r="0.8" />
+            <circle cx="84" cy="14" r="0.9" />
+            <circle cx="78.5" cy="31" r="0.7" />
+            <circle cx="84.5" cy="26.5" r="0.7" />
+            <circle cx="38" cy="21.5" r="0.7" />
+            <circle cx="58" cy="20.5" r="0.8" />
+            <circle cx="66" cy="22" r="0.6" />
+          </g>
+        </g>
+      </g>
+
+      <g>
+        <g className="dog-bed-z1">
+          <path className="dog-bed-z" d="M33 27 h5 l-5 5 h5" strokeWidth="1.5" />
+        </g>
+        <g className="dog-bed-z2">
+          <path className="dog-bed-z" d="M42 17.5 h7 l-7 7 h7" strokeWidth="1.8" />
+        </g>
+        <g className="dog-bed-z3">
+          <path className="dog-bed-z" d="M53 4.5 h10 l-10 10 h10" strokeWidth="2.2" />
+        </g>
       </g>
     </svg>
   );
