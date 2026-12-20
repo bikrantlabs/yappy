@@ -1,24 +1,32 @@
 # Yappy
 
-A small local desktop voice studio for generating speech on your Mac. The app bundles a speech engine and a static React UI, so there is no Node.js, terminal, account, or local server needed at runtime.
-
+A small local desktop voice studio for generating speech on your computer built with Rust and Tauri.
+<table>
+  <tr>
+    <td><img src="public/promo-shots/yappy-shot-1-hero.png"></td>
+    <td><img src="public/promo-shots/yappy-shot-2-voice-cloning.png"></td>
+  </tr>
+  <tr>
+    <td><img src="public/promo-shots/yappy-shot-3-lightweight.png"></td>
+    <td><img src="public/promo-shots/yappy-shot-4-local-free.png"></td>
+  </tr>
+</table>
 ## Install (macOS)
 
 1. Download **[Yappy_0.1.0_aarch64.dmg](https://github.com/bikrantlabs/yappy/releases/download/v0.1.0/Yappy_0.1.0_aarch64.dmg)**.
 2. Open the DMG and drag **Yappy** into **Applications**.
 3. Launch **Yappy** from Applications or Spotlight.
 
-The app is unsigned and not notarized, so macOS Gatekeeper will warn on first launch. Right-click (Control-click) **Yappy** in Applications, choose **Open**, then confirm **Open** in the dialog. This is only needed once for that copy of the app. If you prefer, you can also clear the quarantine flag from a terminal:
-
+The app is unsigned and not notarized, so macOS Gatekeeper will warn on first launch. Run this in the terminal:
 ```bash
 xattr -dr com.apple.quarantine /Applications/Yappy.app
 ```
 
 ### First launch
 
-On first launch, Yappy shows a setup splash while it downloads the model bundle from GitHub (about 469 MB), verifies it, unpacks it into `~/.yappy/models/`, and warms it up. The splash reports real download progress and has **Try again**  if anything goes wrong. Partial downloads are kept, so retrying can resume.
+On first launch, Yappy downloads the required models (about 469 MB), verifies it, and warms it up.
 
-After setup, the models are cached locally and later launches open straight to the studio, offline. You do not need to install anything else or sign in to any service. Built-in voices and voice cloning work out of the box.
+After setup, the models are cached locally and later launches open straight to the studio, offline. You do not need to install anything else afterwards.
 
 ### Requirements
 
@@ -63,7 +71,7 @@ pnpm tauri build    # build Yappy.app and the DMG
 - `src-tauri/target/release/bundle/macos/Yappy.app`
 - `src-tauri/target/release/bundle/dmg/Yappy_0.1.0_aarch64.dmg`
 
-The model bundle (`yappy-models.zip`) is hosted on the `models-v1` GitHub release and downloaded automatically on first launch. Its pinned URL, byte size, and SHA-256 are defined in `src-tauri/src/models.rs`.
+The model bundle (`yappy-models.zip`) is hosted on the [models-v1](https://github.com/bikrantlabs/yappy/releases/tag/models-v1) GitHub release and downloaded automatically on first launch. Its pinned URL, byte size, and SHA-256 are defined in `src-tauri/src/models.rs`.
 
 To regenerate the icon set after changing `src-tauri/app-icon.png` (a 1024×1024 square PNG), run:
 
