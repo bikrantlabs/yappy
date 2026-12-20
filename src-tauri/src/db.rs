@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::error::AppError;
@@ -437,7 +437,7 @@ mod tests {
         let parent = tempfile::tempdir().expect("parent");
         let linked = parent.path().join("linked-data");
         std::os::unix::fs::symlink(real_directory.path(), &linked).expect("symlink");
-        let error = open(&linked).err().expect("symlink should fail");
+        let error = open(&linked).expect_err("symlink should fail");
         assert_eq!(
             error.detail_message(),
             "Yappy data directory cannot be a symbolic link."
@@ -452,7 +452,7 @@ mod tests {
         let target = outside.path().join("external.sqlite");
         std::os::unix::fs::symlink(&target, paths::database_path(directory.path()))
             .expect("symlink");
-        let error = open(directory.path()).err().expect("symlink should fail");
+        let error = open(directory.path()).expect_err("symlink should fail");
         assert_eq!(
             error.detail_message(),
             "Yappy database files cannot be symbolic links."

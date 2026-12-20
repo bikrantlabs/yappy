@@ -124,8 +124,13 @@ mod tests {
     #[test]
     fn probe_rejects_missing_and_unsupported_files_with_app_codes() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let missing = probe_voice_file(dir.path().join("missing.wav").to_string_lossy().into_owned())
-            .expect_err("missing file");
+        let missing = probe_voice_file(
+            dir.path()
+                .join("missing.wav")
+                .to_string_lossy()
+                .into_owned(),
+        )
+        .expect_err("missing file");
         assert_eq!(missing.code_str(), "invalid_input");
 
         let unsupported_path = dir.path().join("note.txt");

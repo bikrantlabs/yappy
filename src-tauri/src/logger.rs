@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use chrono::{DateTime, Local};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::error::AppError;
 use crate::paths;
@@ -196,8 +196,8 @@ impl AppLogger {
     fn write_locked(&self, state: &mut LogState, line: &str) -> Result<(), AppError> {
         let today = (self.today)();
         let line_bytes = line.len() as u64;
-        let should_rotate = state.date != today
-            || (state.size > 0 && state.size + line_bytes > self.max_bytes);
+        let should_rotate =
+            state.date != today || (state.size > 0 && state.size + line_bytes > self.max_bytes);
         if should_rotate {
             self.rotate(state, &today)?;
         }
@@ -309,8 +309,8 @@ mod tests {
     #[test]
     fn writes_structured_private_logs() {
         let directory = tempfile::tempdir().expect("temp");
-        let logger = AppLogger::with_options(directory.path(), options(1024 * 1024, 5))
-            .expect("logger");
+        let logger =
+            AppLogger::with_options(directory.path(), options(1024 * 1024, 5)).expect("logger");
 
         logger.info(
             "test-event",
@@ -328,9 +328,16 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let dir_mode =
-                fs::metadata(paths::logs_dir(directory.path())).expect("logs dir").permissions().mode() & 0o777;
-            let file_mode = fs::metadata(&log_path).expect("log file").permissions().mode() & 0o777;
+            let dir_mode = fs::metadata(paths::logs_dir(directory.path()))
+                .expect("logs dir")
+                .permissions()
+                .mode()
+                & 0o777;
+            let file_mode = fs::metadata(&log_path)
+                .expect("log file")
+                .permissions()
+                .mode()
+                & 0o777;
             assert_eq!(dir_mode, 0o700);
             assert_eq!(file_mode, 0o600);
         }
@@ -339,8 +346,7 @@ mod tests {
     #[test]
     fn rotates_by_size_and_keeps_five_files() {
         let directory = tempfile::tempdir().expect("temp");
-        let logger =
-            AppLogger::with_options(directory.path(), options(120, 5)).expect("logger");
+        let logger = AppLogger::with_options(directory.path(), options(120, 5)).expect("logger");
         for index in 0..12 {
             logger.info(&format!("event-{index}"), Some("rotation entry"), &[]);
         }
@@ -348,7 +354,13 @@ mod tests {
         let logs = paths::logs_dir(directory.path());
         let names: Vec<String> = fs::read_dir(&logs)
             .expect("read logs")
-            .map(|entry| entry.expect("entry").file_name().to_string_lossy().into_owned())
+            .map(|entry| {
+                entry
+                    .expect("entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
             .collect();
         assert!(names.len() <= 5, "kept files: {names:?}");
         let current = fs::read_to_string(logs.join("yappy.log")).expect("current");

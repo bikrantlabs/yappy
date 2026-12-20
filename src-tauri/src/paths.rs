@@ -9,10 +9,10 @@ pub fn data_dir() -> PathBuf {
 }
 
 pub fn resolve_data_dir(override_dir: Option<OsString>, home: Option<OsString>) -> PathBuf {
-    if let Some(dir) = override_dir {
-        if !dir.is_empty() {
-            return PathBuf::from(dir);
-        }
+    if let Some(dir) = override_dir
+        && !dir.is_empty()
+    {
+        return PathBuf::from(dir);
     }
 
     PathBuf::from(home.unwrap_or_default()).join(".yappy")
@@ -119,7 +119,10 @@ mod tests {
             PathBuf::from("/Users/tester/.yappy")
         );
         assert_eq!(
-            resolve_data_dir(Some(OsString::from("")), Some(OsString::from("/Users/tester"))),
+            resolve_data_dir(
+                Some(OsString::from("")),
+                Some(OsString::from("/Users/tester"))
+            ),
             PathBuf::from("/Users/tester/.yappy")
         );
         assert_eq!(
@@ -151,7 +154,11 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(&nested).expect("metadata").permissions().mode() & 0o777;
+            let mode = fs::metadata(&nested)
+                .expect("metadata")
+                .permissions()
+                .mode()
+                & 0o777;
             assert_eq!(mode, 0o700);
         }
     }
