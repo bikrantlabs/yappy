@@ -38,6 +38,49 @@ pub fn logs_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("logs")
 }
 
+pub fn models_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("models")
+}
+
+pub fn legacy_hub_dir() -> Option<PathBuf> {
+    legacy_hub_dir_from(
+        std::env::var_os("HF_HUB_CACHE"),
+        std::env::var_os("HUGGINGFACE_HUB_CACHE"),
+        std::env::var_os("XDG_CACHE_HOME"),
+        std::env::var_os("HOME"),
+    )
+}
+
+pub fn legacy_hub_dir_from(
+    hf_hub_cache: Option<OsString>,
+    huggingface_hub_cache: Option<OsString>,
+    xdg_cache_home: Option<OsString>,
+    home: Option<OsString>,
+) -> Option<PathBuf> {
+    for value in [hf_hub_cache, huggingface_hub_cache] {
+        if let Some(value) = value
+            && !value.is_empty()
+        {
+            return Some(PathBuf::from(value));
+        }
+    }
+    if let Some(value) = xdg_cache_home
+        && !value.is_empty()
+    {
+        return Some(PathBuf::from(value).join("huggingface").join("hub"));
+    }
+    let home = home?;
+    if home.is_empty() {
+        return None;
+    }
+    Some(
+        PathBuf::from(home)
+            .join(".cache")
+            .join("huggingface")
+            .join("hub"),
+    )
+}
+
 pub fn ensure_private_dir(path: &Path, symlink_message: &str) -> Result<(), AppError> {
     match fs::symlink_metadata(path) {
         Ok(metadata) => {
@@ -170,6 +213,43 @@ mod tests {
         assert_eq!(outputs_dir(root), root.join("outputs"));
         assert_eq!(previews_dir(root), root.join("previews"));
         assert_eq!(logs_dir(root), root.join("logs"));
+        assert_eq!(models_dir(root), root.join("models"));
+    }
+
+    #[test]
+    fn resolves_legacy_hugging_face_hub_cache() {
+        assert_eq!(
+            legacy_hub_dir_from(
+                Some(OsString::from("/tmp/custom-hub")),
+                Some(OsString::from("/tmp/ignored")),
+                None,
+                Some(OsString::from("/Users/tester")),
+            ),
+            Some(PathBuf::from("/tmp/custom-hub"))
+        );
+        assert_eq!(
+            legacy_hub_dir_from(
+                None,
+                Some(OsString::from("/tmp/legacy-hub")),
+                Some(OsString::from("/tmp/xdg")),
+                Some(OsString::from("/Users/tester")),
+            ),
+            Some(PathBuf::from("/tmp/legacy-hub"))
+        );
+        assert_eq!(
+            legacy_hub_dir_from(
+                None,
+                None,
+                Some(OsString::from("/tmp/xdg")),
+                Some(OsString::from("/Users/tester")),
+            ),
+            Some(PathBuf::from("/tmp/xdg/huggingface/hub"))
+        );
+        assert_eq!(
+            legacy_hub_dir_from(None, None, None, Some(OsString::from("/Users/tester"))),
+            Some(PathBuf::from("/Users/tester/.cache/huggingface/hub"))
+        );
+        assert_eq!(legacy_hub_dir_from(None, None, None, None), None);
     }
 
     #[test]

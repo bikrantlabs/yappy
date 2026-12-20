@@ -17,13 +17,14 @@ xattr -dr com.apple.quarantine /Applications/Yappy.app
 ### Requirements
 
 - macOS on Apple Silicon (the bundled `pocket-tts` executable is an arm64 macOS binary)
-- Network access on first use so Pocket TTS can download its model files into the Hugging Face cache (`~/.cache/huggingface/`). Later launches use the cached model.
+- Network access on first launch so Pocket TTS can download its model files into `~/.yappy/models/` (about 220 MB). Later launches use the cached model offline.
+- Voice cloning uses Pocket TTS's `kyutai/pocket-tts` model on Hugging Face. If that model is not already cached, you need to accept its terms on Hugging Face and be signed in locally (`hf auth login` or `HF_TOKEN`) so Pocket TTS can fetch it. Preset voices work without it.
 - For Windows, a Windows build of `pocket-tts.exe` is still needed.
 
 ## Using Yappy
 
-- **First launch:** the app opens to an empty studio. Add a WAV or MP3 voice sample with **Add voice**, or use a built-in preset voice.
-- **First generation or preview:** Pocket TTS may take longer while it downloads and prepares model files.
+- **First launch:** Yappy shows a setup splash while it downloads and warms up the Pocket TTS model (usually about a minute on a fresh install). The splash reports downloading, loading, and voice-cloning warm-up stages; if the download fails, use **Try again**. The model is cached in `~/.yappy/models/` so later launches open immediately.
+- **Using the studio:** add a WAV or MP3 voice sample with **Add voice**, or use a built-in preset voice. If the voice-cloning model is not available, **Add voice** explains how to enable it on Hugging Face.
 - **Recent renders:** generated audio is saved locally and listed in the history drawer.
 - **Download audio:** the download button opens a native save dialog and copies the WAV to the location you choose.
 - **Help menu:** opens the GitHub repository and issue tracker, shows the data folder, and shows the logs folder.
@@ -40,8 +41,9 @@ All app-managed files stay outside the repository in `~/.yappy/`:
 - `outputs/<id>.wav` — generated audio
 - `previews/<hash>.wav` — cached voice previews
 - `logs/yappy.log` — structured application log, rotated at 10 MB and retaining up to five rotated files
+- `models/` — Pocket TTS model cache, used via `HF_HUB_CACHE` (previously `~/.cache/huggingface/hub/`; existing Pocket TTS model folders there are copied over automatically on first setup)
 
-To uninstall, delete **Yappy** from Applications. Delete `~/.yappy/` to remove voices, renders, and logs; delete the Pocket TTS model directory under `~/.cache/huggingface/hub/` if you also want to remove the downloaded model cache.
+To uninstall, delete **Yappy** from Applications. Delete `~/.yappy/` to remove voices, renders, logs, and the downloaded model cache.
 
 ## Development
 

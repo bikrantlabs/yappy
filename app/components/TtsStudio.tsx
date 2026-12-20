@@ -9,10 +9,12 @@ import { NOISE_CLAMP_LIMITS, TEMPERATURE_LIMITS } from "@/lib/tts/settings";
 import { AdvancedControls } from "./studio/AdvancedControls";
 import { GeneratorPanel } from "./studio/GeneratorPanel";
 import { GenerationHistory } from "./studio/GenerationHistory";
+import { ModelSplash } from "./studio/ModelSplash";
 import { PawPrint } from "./studio/PetDecor";
 import { StudioFeedback } from "./studio/StudioFeedback";
 import { StudioHeader } from "./studio/StudioHeader";
-import { addVoice, deleteGeneration, deleteVoice, generateSpeech, listGenerations, listVoices, pickVoiceFile, saveGeneration } from "./studio/tauri-bridge";
+import { addVoice, deleteGeneration, deleteVoice, generateSpeech, getModelStatus, isTauri, listGenerations, listVoices, listenModelProgress, openLogsFolder, pickVoiceFile, prepareModel, saveGeneration } from "./studio/tauri-bridge";
+import type { ModelStatus } from "./studio/tauri-bridge";
 import type { Generation, PresetVoice, Voice } from "./studio/types";
 import { VoiceLibrary } from "./studio/VoiceLibrary";
 
@@ -33,10 +35,63 @@ export default function TtsStudio() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [modelStatus, setModelStatus] = useState<ModelStatus | null>(null);
+  const [splashMounted, setSplashMounted] = useState(false);
+  const modelReady = modelStatus?.state === "ready";
+
+  useEffect(() => {
+    if (!isTauri()) {
+      queueMicrotask(() => {
+        setModelStatus({ state: "ready", stage: null, downloadedBytes: 0, cloningReady: true, message: null });
+      });
+      return;
+    }
+    let active = true;
+    let unlisten: (() => void) | undefined;
+
+    function applyStatus(status: ModelStatus) {
+      if (!active) return;
+      if (status.state !== "ready") setSplashMounted(true);
+      setModelStatus(status);
+    }
+
+    async function bootModel() {
+      try {
+        unlisten = await listenModelProgress(applyStatus);
+        const status = await getModelStatus();
+        if (!active) return;
+        applyStatus(status);
+        if (status.state !== "ready") {
+          // Progress (including fast failures) arrives through model-progress events.
+          await prepareModel();
+        }
+      } catch (requestError) {
+        applyStatus({
+          state: "error",
+          stage: null,
+          downloadedBytes: 0,
+          cloningReady: false,
+          message: requestError instanceof Error ? requestError.message : "Could not check the voice model.",
+        });
+      }
+    }
+
+    void bootModel();
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!modelReady) return;
+    const timer = window.setTimeout(() => setSplashMounted(false), 540);
+    return () => window.clearTimeout(timer);
+  }, [modelReady]);
 
   useEffect(() => {
     const root = studioRef.current;
-    if (!root || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!root || !modelReady || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const context = gsap.context(() => {
       const entrance = gsap.timeline({ defaults: { ease: "power3.out" } });
@@ -46,7 +101,7 @@ export default function TtsStudio() {
     }, root);
 
     return () => context.revert();
-  }, []);
+  }, [modelReady]);
 
   useEffect(() => {
     if (!notice && !error) return;
@@ -275,9 +330,36 @@ export default function TtsStudio() {
     }
   }
 
+  async function handleRetryModel() {
+    setModelStatus((current) => ({
+      state: "preparing",
+      stage: "downloading",
+      downloadedBytes: current?.downloadedBytes ?? 0,
+      cloningReady: current?.cloningReady ?? false,
+      message: null,
+    }));
+    try {
+      await prepareModel();
+    } catch (requestError) {
+      setModelStatus({
+        state: "error",
+        stage: null,
+        downloadedBytes: 0,
+        cloningReady: false,
+        message: requestError instanceof Error ? requestError.message : "Could not retry the voice model download.",
+      });
+    }
+  }
+
+  function handleShowLogs() {
+    void openLogsFolder().catch(() => undefined);
+  }
+
   const selectedVoiceName = [...voices, ...presets].find((voice) => voice.id === selectedVoiceId)?.name ?? "No voice";
 
   return (
+    <>
+      {modelReady ? (
     <Drawer swipeDirection="right">
       <main id="top" ref={studioRef} className="relative isolate min-h-dvh w-full overflow-x-clip bg-background text-foreground transition-colors">
         <div aria-hidden="true" className="paw-backdrop pointer-events-none absolute inset-0 -z-10 opacity-[0.13] dark:opacity-[0.08]" />
@@ -355,5 +437,15 @@ export default function TtsStudio() {
         </div>
       </DrawerContent>
     </Drawer>
+      ) : null}
+      {splashMounted ? (
+        <ModelSplash
+          status={modelStatus}
+          leaving={modelReady}
+          onRetry={() => void handleRetryModel()}
+          onShowLogs={handleShowLogs}
+        />
+      ) : null}
+    </>
   );
 }

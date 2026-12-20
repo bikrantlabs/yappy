@@ -7,21 +7,31 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::error::AppError;
+use crate::models::{ModelManager, ModelStatus};
 use crate::service::{GenerateInput, TtsService};
 use crate::{db, logger, paths, presets};
 
 pub struct TtsRuntime {
     data_dir: PathBuf,
     cli_path: PathBuf,
+    models: ModelManager,
 }
 
 impl TtsRuntime {
-    pub fn new(data_dir: PathBuf, cli_path: PathBuf) -> Self {
-        Self { data_dir, cli_path }
+    pub fn new(data_dir: PathBuf, cli_path: PathBuf, models: ModelManager) -> Self {
+        Self {
+            data_dir,
+            cli_path,
+            models,
+        }
     }
 
     fn service(&self) -> TtsService {
         TtsService::new(self.data_dir.clone(), self.cli_path.clone())
+    }
+
+    fn ensure_model_ready(&self) -> Result<(), AppError> {
+        self.models.ensure_ready()
     }
 }
 
@@ -68,12 +78,25 @@ pub fn list_generations() -> Result<Vec<db::GenerationDto>, AppError> {
         .map_err(|error| report_failure("generations_list_failed", error))
 }
 
+#[tauri::command]
+pub fn get_model_status(state: tauri::State<'_, TtsRuntime>) -> ModelStatus {
+    state.models.refresh_status()
+}
+
+#[tauri::command]
+pub fn prepare_model(state: tauri::State<'_, TtsRuntime>) -> ModelStatus {
+    state.models.prepare()
+}
+
 #[tauri::command(async)]
 pub fn add_voice(
     state: tauri::State<'_, TtsRuntime>,
     name: String,
     source_path: String,
 ) -> Result<db::VoiceDto, AppError> {
+    state
+        .ensure_model_ready()
+        .map_err(|error| report_failure("model_not_ready", error))?;
     let voice = state
         .service()
         .add_voice(&name, Path::new(&source_path))
@@ -97,6 +120,9 @@ pub fn preview_voice(
     state: tauri::State<'_, TtsRuntime>,
     voice_id: String,
 ) -> Result<PreviewDto, AppError> {
+    state
+        .ensure_model_ready()
+        .map_err(|error| report_failure("model_not_ready", error))?;
     let started_at = Instant::now();
     logger::info(
         "voice_preview_requested",
@@ -144,6 +170,9 @@ pub fn generate(
     temperature: Option<f64>,
     noise_clamp: Option<f64>,
 ) -> Result<db::GenerationDto, AppError> {
+    state
+        .ensure_model_ready()
+        .map_err(|error| report_failure("model_not_ready", error))?;
     let generation = state
         .service()
         .generate(GenerateInput {
@@ -213,6 +242,12 @@ pub async fn save_generation(
 pub fn copy_text(text: String) -> Result<(), AppError> {
     copy_to_clipboard(&text)
         .map_err(|error| report_failure("clipboard_copy_failed", AppError::internal(error)))
+}
+
+#[tauri::command]
+pub fn open_logs_folder() -> Result<(), AppError> {
+    let logs = paths::logs_dir(&paths::data_dir());
+    open_target(&logs.to_string_lossy()).map_err(AppError::internal)
 }
 
 #[tauri::command]

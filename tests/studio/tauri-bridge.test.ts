@@ -1,13 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invokeMock, convertFileSrcMock } = vi.hoisted(() => ({
+const { invokeMock, convertFileSrcMock, listenMock } = vi.hoisted(() => ({
   invokeMock: vi.fn(),
   convertFileSrcMock: vi.fn((path: string) => `asset://${path}`),
+  listenMock: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: invokeMock,
   convertFileSrc: convertFileSrcMock,
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: listenMock,
 }));
 
 import {
@@ -16,9 +21,13 @@ import {
   deleteGeneration,
   deleteVoice,
   generateSpeech,
+  getModelStatus,
   listGenerations,
   listVoices,
+  listenModelProgress,
+  openLogsFolder,
   pickVoiceFile,
+  prepareModel,
   previewVoice,
   resolveAudioUrl,
   saveGeneration,
@@ -27,6 +36,7 @@ import {
 beforeEach(() => {
   invokeMock.mockReset();
   convertFileSrcMock.mockClear();
+  listenMock.mockReset();
   vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
 });
 
@@ -130,6 +140,39 @@ describe("Tauri studio bridge", () => {
     invokeMock.mockResolvedValueOnce(undefined);
     await copyText("Hello there");
     expect(invokeMock).toHaveBeenLastCalledWith("copy_text", { text: "Hello there" });
+  });
+
+  it("checks, prepares, and subscribes to voice model status", async () => {
+    const status = {
+      state: "missing",
+      stage: null,
+      downloadedBytes: 0,
+      cloningReady: false,
+      message: null,
+    };
+    invokeMock.mockResolvedValueOnce(status);
+    await expect(getModelStatus()).resolves.toEqual(status);
+    expect(invokeMock).toHaveBeenLastCalledWith("get_model_status");
+
+    invokeMock.mockResolvedValueOnce({ ...status, state: "preparing", stage: "downloading" });
+    await expect(prepareModel()).resolves.toMatchObject({
+      state: "preparing",
+      stage: "downloading",
+    });
+    expect(invokeMock).toHaveBeenLastCalledWith("prepare_model");
+
+    invokeMock.mockResolvedValueOnce(undefined);
+    await openLogsFolder();
+    expect(invokeMock).toHaveBeenLastCalledWith("open_logs_folder");
+
+    const unlisten = vi.fn();
+    listenMock.mockResolvedValueOnce(unlisten);
+    const handler = vi.fn();
+    await expect(listenModelProgress(handler)).resolves.toBe(unlisten);
+    expect(listenMock).toHaveBeenCalledWith("model-progress", expect.any(Function));
+    const listener = listenMock.mock.calls[0][1] as (event: { payload: typeof status }) => void;
+    listener({ payload: { ...status, state: "ready" } });
+    expect(handler).toHaveBeenCalledWith({ ...status, state: "ready" });
   });
 
   it("normalizes command errors into readable Error messages", async () => {

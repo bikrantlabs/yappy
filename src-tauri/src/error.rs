@@ -11,6 +11,7 @@ pub enum ErrorCode {
     VoiceNotFound,
     GenerationNotFound,
     PocketTtsFailed,
+    ModelNotReady,
     Internal,
 }
 
@@ -74,6 +75,14 @@ impl AppError {
         Self::new(ErrorCode::PocketTtsFailed, message, 502)
     }
 
+    pub fn model_not_ready() -> Self {
+        Self::new(
+            ErrorCode::ModelNotReady,
+            "Yappy is still getting its voice model ready. Try again once setup finishes.",
+            503,
+        )
+    }
+
     pub fn voice_export_missing() -> Self {
         Self::new(
             ErrorCode::PocketTtsFailed,
@@ -98,6 +107,7 @@ impl AppError {
             ErrorCode::VoiceNotFound => "voice_not_found",
             ErrorCode::GenerationNotFound => "generation_not_found",
             ErrorCode::PocketTtsFailed => "pocket_tts_failed",
+            ErrorCode::ModelNotReady => "model_not_ready",
             ErrorCode::Internal => "internal",
         }
     }
@@ -172,6 +182,12 @@ mod tests {
         assert_eq!(tts.code, ErrorCode::PocketTtsFailed);
         assert_eq!(tts.status, 502);
         assert_eq!(tts.message, "Voice preview failed. Try again in a moment.");
+
+        let model = AppError::model_not_ready();
+        assert_eq!(model.code, ErrorCode::ModelNotReady);
+        assert_eq!(model.code_str(), "model_not_ready");
+        assert_eq!(model.status, 503);
+        assert!(model.message.contains("voice model ready"));
     }
 
     #[test]

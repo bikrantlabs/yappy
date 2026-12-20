@@ -5,6 +5,8 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::paths;
+
 pub const DEFAULT_TTS_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,8 +25,13 @@ impl RunnerError {
 }
 
 pub trait PocketTtsRunner: Send + Sync {
-    fn run(&self, executable: &Path, args: &[String], timeout: Duration)
-    -> Result<(), RunnerError>;
+    fn run(
+        &self,
+        executable: &Path,
+        args: &[String],
+        env: &[(OsString, OsString)],
+        timeout: Duration,
+    ) -> Result<(), RunnerError>;
 }
 
 pub struct SystemRunner;
@@ -34,10 +41,15 @@ impl PocketTtsRunner for SystemRunner {
         &self,
         executable: &Path,
         args: &[String],
+        env: &[(OsString, OsString)],
         timeout: Duration,
     ) -> Result<(), RunnerError> {
         let mut child = Command::new(executable)
             .args(args)
+            .envs(
+                env.iter()
+                    .map(|(key, value)| (key.as_os_str(), value.as_os_str())),
+            )
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -175,6 +187,48 @@ pub fn resolve_runtime_cli_path(resource_dir: Option<&Path>) -> PathBuf {
     )
 }
 
+pub fn model_cache_env(data_dir: &Path) -> Vec<(OsString, OsString)> {
+    let models = paths::models_dir(data_dir);
+    vec![
+        (
+            OsString::from("HF_HUB_CACHE"),
+            models.as_os_str().to_os_string(),
+        ),
+        (
+            OsString::from("HUGGINGFACE_HUB_CACHE"),
+            models.as_os_str().to_os_string(),
+        ),
+        (
+            OsString::from("HF_HUB_DISABLE_TELEMETRY"),
+            OsString::from("1"),
+        ),
+    ]
+}
+
+pub fn warmup_generate_args(text: &str, voice: &str, output: &Path) -> Vec<String> {
+    vec![
+        "generate".to_string(),
+        "--text".to_string(),
+        text.to_string(),
+        "--voice".to_string(),
+        voice.to_string(),
+        "--temperature".to_string(),
+        "0.3".to_string(),
+        "--noise-clamp".to_string(),
+        "1".to_string(),
+        "--output-path".to_string(),
+        output.to_string_lossy().into_owned(),
+    ]
+}
+
+pub fn warmup_export_args(source: &Path, tensor: &Path) -> Vec<String> {
+    vec![
+        "export-voice".to_string(),
+        source.to_string_lossy().into_owned(),
+        tensor.to_string_lossy().into_owned(),
+    ]
+}
+
 pub fn export_voice_args(source: &Path, tensor: &Path) -> Vec<String> {
     vec![
         "export-voice".to_string(),
@@ -205,6 +259,13 @@ pub fn generate_args(
         output.to_string_lossy().into_owned(),
         "--quiet".to_string(),
     ]
+}
+
+pub fn is_cloning_model_unavailable(error: &RunnerError) -> bool {
+    let stderr = error.stderr.to_ascii_lowercase();
+    stderr.contains("could not download the weights for the model with voice cloning")
+        || stderr.contains("accept the terms")
+        || (stderr.contains("kyutai/pocket-tts") && stderr.contains("auth login"))
 }
 
 pub fn is_tensor_format_error(error: &RunnerError) -> bool {
@@ -315,6 +376,57 @@ mod tests {
     }
 
     #[test]
+    fn points_pocket_tts_at_the_yappy_model_cache() {
+        let data_dir = std::path::Path::new("/Users/tester/.yappy");
+        let env = model_cache_env(data_dir);
+        let get = |key: &str| {
+            env.iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value.to_string_lossy().into_owned())
+        };
+        assert_eq!(
+            get("HF_HUB_CACHE").as_deref(),
+            Some("/Users/tester/.yappy/models")
+        );
+        assert_eq!(
+            get("HUGGINGFACE_HUB_CACHE").as_deref(),
+            Some("/Users/tester/.yappy/models")
+        );
+        assert_eq!(get("HF_HUB_DISABLE_TELEMETRY").as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn builds_unquiet_warmup_commands() {
+        assert_eq!(
+            warmup_generate_args(
+                "Hello from Yappy.",
+                "alba",
+                std::path::Path::new("/tmp/warm.wav")
+            ),
+            vec![
+                "generate",
+                "--text",
+                "Hello from Yappy.",
+                "--voice",
+                "alba",
+                "--temperature",
+                "0.3",
+                "--noise-clamp",
+                "1",
+                "--output-path",
+                "/tmp/warm.wav"
+            ]
+        );
+        assert_eq!(
+            warmup_export_args(
+                std::path::Path::new("/tmp/warm.wav"),
+                std::path::Path::new("/tmp/warm.safetensors")
+            ),
+            vec!["export-voice", "/tmp/warm.wav", "/tmp/warm.safetensors"]
+        );
+    }
+
+    #[test]
     fn detects_tensor_format_errors_from_stderr() {
         let error = |stderr: &str| RunnerError::new("Pocket TTS command failed.", stderr);
         assert!(is_tensor_format_error(&error(
@@ -329,6 +441,20 @@ mod tests {
         assert!(!is_tensor_format_error(&error("some unrelated failure")));
     }
 
+    #[test]
+    fn detects_gated_voice_cloning_model_errors() {
+        let error = |stderr: &str| RunnerError::new("Pocket TTS command failed.", stderr);
+        assert!(is_cloning_model_unavailable(&error(
+            "ERROR: We could not download the weights for the model with voice cloning, but you're trying to use voice cloning."
+        )));
+        assert!(is_cloning_model_unavailable(&error(
+            "go to https://huggingface.co/kyutai/pocket-tts and accept the terms, then make sure you're logged in locally with `uvx hf auth login`."
+        )));
+        assert!(!is_cloning_model_unavailable(&error(
+            "Not a safetensors file: bad header"
+        )));
+    }
+
     #[cfg(unix)]
     #[test]
     fn system_runner_returns_output_status_stderr_and_enforces_timeout() {
@@ -337,9 +463,25 @@ mod tests {
             .run(
                 std::path::Path::new("sh"),
                 &["-c".to_string(), "exit 0".to_string()],
+                &[],
                 std::time::Duration::from_secs(2),
             )
             .expect("success");
+
+        runner
+            .run(
+                std::path::Path::new("sh"),
+                &[
+                    "-c".to_string(),
+                    "test \"$HF_HUB_CACHE\" = \"/tmp/yappy-models\"".to_string(),
+                ],
+                &[(
+                    OsString::from("HF_HUB_CACHE"),
+                    OsString::from("/tmp/yappy-models"),
+                )],
+                std::time::Duration::from_secs(2),
+            )
+            .expect("env passed through");
 
         let failure = runner
             .run(
@@ -348,6 +490,7 @@ mod tests {
                     "-c".to_string(),
                     "echo 'Unsupported safetensors voice format.' >&2; exit 2".to_string(),
                 ],
+                &[],
                 std::time::Duration::from_secs(2),
             )
             .expect_err("failure");
@@ -360,6 +503,7 @@ mod tests {
             .run(
                 std::path::Path::new("sleep"),
                 &["5".to_string()],
+                &[],
                 std::time::Duration::from_millis(50),
             )
             .expect_err("timeout");

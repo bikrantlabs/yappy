@@ -1,4 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 import type { Generation, PresetVoice, Voice } from "./types";
 
 interface GenerationRow {
@@ -26,6 +28,17 @@ export interface GenerateSpeechInput {
   voiceId: string;
   temperature?: number;
   noiseClamp?: number;
+}
+
+export type ModelState = "missing" | "preparing" | "ready" | "error";
+export type ModelStage = "downloading" | "loading" | "preparing";
+
+export interface ModelStatus {
+  state: ModelState;
+  stage: ModelStage | null;
+  downloadedBytes: number;
+  cloningReady: boolean;
+  message: string | null;
 }
 
 export function isTauri(): boolean {
@@ -69,6 +82,22 @@ async function invokeCommand<T>(command: string, args?: Record<string, unknown>)
 
 function toGeneration(row: GenerationRow): Generation {
   return { ...row, audioUrl: "" };
+}
+
+export async function getModelStatus(): Promise<ModelStatus> {
+  return invokeCommand<ModelStatus>("get_model_status");
+}
+
+export async function prepareModel(): Promise<ModelStatus> {
+  return invokeCommand<ModelStatus>("prepare_model");
+}
+
+export async function listenModelProgress(handler: (status: ModelStatus) => void): Promise<UnlistenFn> {
+  return listen<ModelStatus>("model-progress", (event) => handler(event.payload));
+}
+
+export async function openLogsFolder(): Promise<void> {
+  await invokeCommand("open_logs_folder");
 }
 
 export async function listVoices(): Promise<VoiceList> {

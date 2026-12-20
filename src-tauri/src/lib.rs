@@ -2,15 +2,18 @@ mod commands;
 mod db;
 mod error;
 mod logger;
+mod models;
 mod paths;
 mod presets;
 mod runner;
 mod service;
 mod validation;
 
+use std::sync::Arc;
+
 use serde_json::json;
-use tauri::Manager;
 use tauri::menu::{HELP_SUBMENU_ID, Menu, MenuItem, PredefinedMenuItem};
+use tauri::{Emitter, Manager};
 
 const GITHUB_URL: &str = "https://github.com/bikrantlabs/yappy";
 const ISSUES_URL: &str = "https://github.com/bikrantlabs/yappy/issues";
@@ -91,7 +94,23 @@ pub fn run() {
             }
             let resource_dir = app.path().resource_dir().ok();
             let cli_path = runner::resolve_runtime_cli_path(resource_dir.as_deref());
-            app.manage(commands::TtsRuntime::new(data_dir, cli_path));
+            let app_handle = app.handle().clone();
+            let listener: models::StatusListener = Arc::new(move |status: &models::ModelStatus| {
+                let _ = app_handle.emit(models::STATUS_EVENT, status.clone());
+            });
+            let model_manager =
+                models::ModelManager::new(data_dir.clone(), cli_path.clone(), Some(listener));
+            let model_status = model_manager.status();
+            logger::info(
+                "model_check",
+                None,
+                &[
+                    ("state", json!(model_status.state)),
+                    ("downloadedBytes", json!(model_status.downloaded_bytes)),
+                    ("cloningReady", json!(model_status.cloning_ready)),
+                ],
+            );
+            app.manage(commands::TtsRuntime::new(data_dir, cli_path, model_manager));
 
             let window_config = app
                 .config()
@@ -121,6 +140,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::list_voices,
             commands::list_generations,
+            commands::get_model_status,
+            commands::prepare_model,
             commands::add_voice,
             commands::delete_voice,
             commands::preview_voice,
@@ -129,6 +150,7 @@ pub fn run() {
             commands::save_generation,
             commands::copy_text,
             commands::pick_voice_file,
+            commands::open_logs_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

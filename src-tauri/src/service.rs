@@ -104,12 +104,19 @@ impl TtsService {
             write_new_private_file(&source_target, &bytes)?;
             let tensor_target = voice_dir.join("voice.safetensors");
             let args = runner::export_voice_args(&source_target, &tensor_target);
+            let env = runner::model_cache_env(&self.data_dir);
             self.runner
-                .run(&self.cli_path, &args, self.timeout)
-                .map_err(|_| {
-                    AppError::pocket_tts_failed(
-                        "Pocket TTS could not prepare this voice. Check that the audio file is readable.",
-                    )
+                .run(&self.cli_path, &args, &env, self.timeout)
+                .map_err(|error| {
+                    if runner::is_cloning_model_unavailable(&error) {
+                        AppError::pocket_tts_failed(
+                            "Voice cloning needs Hugging Face access. Accept the terms for kyutai/pocket-tts on Hugging Face and sign in with `hf auth login`, then try again.",
+                        )
+                    } else {
+                        AppError::pocket_tts_failed(
+                            "Pocket TTS could not prepare this voice. Check that the audio file is readable.",
+                        )
+                    }
                 })?;
             if !is_non_empty_file(&tensor_target) {
                 return Err(AppError::pocket_tts_failed(
@@ -362,7 +369,8 @@ impl TtsService {
             settings.temperature,
             settings.noise_clamp,
         );
-        match self.runner.run(&self.cli_path, &args, self.timeout) {
+        let env = runner::model_cache_env(&self.data_dir);
+        match self.runner.run(&self.cli_path, &args, &env, self.timeout) {
             Ok(()) => {}
             Err(error) if !is_preset && runner::is_tensor_format_error(&error) => {
                 let _ = remove_file_if_exists(output_path);
@@ -374,7 +382,7 @@ impl TtsService {
                     settings.noise_clamp,
                 );
                 self.runner
-                    .run(&self.cli_path, &args, self.timeout)
+                    .run(&self.cli_path, &args, &env, self.timeout)
                     .map_err(|_| AppError::pocket_tts_failed("Pocket TTS command failed."))?;
             }
             Err(_) => {
@@ -472,12 +480,14 @@ mod tests {
     use crate::db;
     use crate::error::ErrorCode;
     use crate::runner::{PocketTtsRunner, RunnerError};
+    use std::ffi::OsString;
     use std::sync::{Arc, Mutex};
 
     #[derive(Debug, Clone)]
     struct Call {
         executable: PathBuf,
         args: Vec<String>,
+        env: Vec<(OsString, OsString)>,
     }
 
     type SharedCalls = Arc<Mutex<Vec<Call>>>;
@@ -493,11 +503,13 @@ mod tests {
             &self,
             executable: &Path,
             args: &[String],
+            env: &[(OsString, OsString)],
             _timeout: Duration,
         ) -> Result<(), RunnerError> {
             self.calls.lock().expect("calls lock").push(Call {
                 executable: executable.to_path_buf(),
                 args: args.to_vec(),
+                env: env.to_vec(),
             });
             (self.behavior)(args)
         }
@@ -637,6 +649,12 @@ mod tests {
                 "--quiet".to_string()
             ]
         );
+        let cache_env = recorded[0]
+            .env
+            .iter()
+            .find(|(key, _)| key == "HF_HUB_CACHE")
+            .map(|(_, value)| PathBuf::from(value));
+        assert_eq!(cache_env, Some(paths::models_dir(data.path())));
 
         #[cfg(unix)]
         {
@@ -727,6 +745,31 @@ mod tests {
                 .count(),
             0
         );
+    }
+
+    #[test]
+    fn add_voice_explains_when_voice_cloning_model_is_gated() {
+        let data = tempfile::tempdir().expect("data dir");
+        let (_source_dir, source) = make_source("voice.wav", b"reference-audio");
+        let (runner, _calls) = fake_runner(|_| {
+            Err(RunnerError::new(
+                "Pocket TTS command failed.",
+                "ERROR: We could not download the weights for the model with voice cloning, but you're trying to use voice cloning. If you want access to the model with voice cloning, go to https://huggingface.co/kyutai/pocket-tts and accept the terms, then make sure you're logged in locally with `uvx hf auth login`.",
+            ))
+        });
+        let service = TtsService::with_runner(
+            data.path().to_path_buf(),
+            PathBuf::from("/test/pocket-tts"),
+            runner,
+            Duration::from_secs(5),
+        );
+
+        let error = service
+            .add_voice("Voice", &source)
+            .expect_err("gated cloning model");
+        assert_eq!(error.code, ErrorCode::PocketTtsFailed);
+        assert!(error.message.contains("Hugging Face access"));
+        assert!(error.message.contains("hf auth login"));
     }
 
     #[test]
