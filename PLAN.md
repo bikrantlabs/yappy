@@ -4,7 +4,7 @@
 
 **Architecture:** Tauri v2 shell + Rust backend + the existing React UI compiled to a static Next.js export. The webview talks to Rust through typed `invoke` commands; generated audio is served through Tauri's asset protocol. Data stays in `~/.yappy`.
 
-**Status:** Phase 0 (spike) in progress. Phases 1–6 are planned, not implemented.
+**Status:** Phase 0 (spike) and Phase 1 (Rust core) complete. Phase 2 (TTS and voices) is next.
 
 ---
 
@@ -22,6 +22,7 @@
 
 - `main` is clean and includes the home redesign, voice previews/caching, deletion, advanced controls (temperature + noise clamp with per-control reset), inline latest audio, header history drawer, flight animation, and favicons.
 - Checks: `pnpm test` (35 tests), `pnpm lint`, `pnpm exec tsc --noEmit` all pass.
+- Rust checks: `cargo test --manifest-path src-tauri/Cargo.toml` (23 tests) passes.
 - Rust 1.100.1 with `aarch64-apple-darwin` installed.
 - Node 24 and pnpm 12 are available for builds.
 
@@ -121,13 +122,13 @@ app/api/*                                   (removed)
 
 ## Phase 1 — Rust Core
 
-- SQLite schema/migrations with `rusqlite`, WAL, foreign keys.
-- Data paths and permissions (directory `0700`, DB `0600`).
-- Logging with rotation to `~/.yappy/logs/yappy.log`, matching current behavior.
-- Error type with `code` + `message` mapped to existing toast copy.
-- Preset voice list shared with the UI.
-- Commands: `list_voices`, `list_generations`.
-- Rust unit tests for paths, schema, ordering, and error mapping.
+- [x] SQLite schema/migrations with `rusqlite`, WAL, foreign keys.
+- [x] Data paths and permissions (directory `0700`, DB `0600`).
+- [x] Logging with rotation to `~/.yappy/logs/yappy.log`, matching current behavior.
+- [x] Error type with `code` + `message` mapped to existing toast copy.
+- [x] Preset voice list shared with the UI.
+- [x] Commands: `list_voices`, `list_generations`.
+- [x] Rust unit tests for paths, schema, ordering, and error mapping.
 
 ## Phase 2 — TTS and Voices
 
