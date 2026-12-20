@@ -198,3 +198,70 @@
 .dark .voice-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(194, 166, 152, 0.35);
 }
+
+@keyframes splash-bob {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-9px) rotate(2deg); }
+}
+
+
+@keyframes splash-glow {
+  0%, 100% { box-shadow: 0 10px 0 0 var(--sticker-shadow), 0 0 0 0 rgba(47, 159, 174, 0.18); }
+  50% { box-shadow: 0 10px 0 0 var(--sticker-shadow), 0 0 0 16px rgba(47, 159, 174, 0); }
+}
+
+@keyframes splash-paw-float {
+  0%, 100% { transform: translateY(0) scale(1); opacity: 0.75; }
+  50% { transform: translateY(-14px) scale(1.06); opacity: 1; }
+}
+
+@keyframes splash-blob {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.75; }
+  50% { transform: translate3d(18px, -14px, 0) scale(1.08); opacity: 1; }
+}
+
+@keyframes splash-bar {
+  0%, 100% { transform: scaleY(0.35); opacity: 0.55; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
+@keyframes splash-progress {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(340%); }
+}
+
+.splash-bob {
+  animation: splash-bob 3.4s ease-in-out infinite;
+}
+
+.splash-glow {
+  animation: splash-bob 3.4s ease-in-out infinite, splash-glow 2.8s ease-in-out infinite;
+}
+
+.splash-paw {
+  animation: splash-paw-float 5.2s ease-in-out infinite;
+}
+
+.splash-blob {
+  animation: splash-blob 9s ease-in-out infinite;
+}
+
+.splash-blob-slow {
+  animation: splash-blob 12s ease-in-out infinite reverse;
+}
+
+.splash-bar {
+  transform-origin: center;
+  animation: splash-bar 0.9s ease-in-out infinite;
+}
+
+.splash-progress-fill {
+  width: 32%;
+  animation: splash-progress 1.7s ease-in-out infinite;
+}
+
+.splash-progress-fill.is-done {
+  width: 100%;
+  transform: none;
+  animation: none;
+}

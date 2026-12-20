@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { AddVoiceDialog } from "./AddVoiceDialog";
 import { claimAudioPlayback, releaseAudioPlayback } from "./audio-playback";
 import { PawPrint } from "./PetDecor";
+import { previewVoice, resolveAssetUrl } from "./tauri-bridge";
 import type { PresetVoice, Voice } from "./types";
 
 interface VoiceLibraryProps {
@@ -12,12 +13,12 @@ interface VoiceLibraryProps {
   presets: PresetVoice[];
   selectedVoiceId: string;
   voiceName: string;
-  voiceFile: File | null;
+  voicePath: string | null;
   isLoading: boolean;
   isUploading: boolean;
   onSelectedVoiceChange: (voiceId: string) => void;
   onVoiceNameChange: (name: string) => void;
-  onVoiceFileChange: (file: File | null) => void;
+  onPickVoiceFile: () => Promise<void>;
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
   onDeleteVoice: (voiceId: string) => Promise<void>;
   onPreviewError: (message: string) => void;
@@ -77,12 +78,12 @@ export function VoiceLibrary({
   presets,
   selectedVoiceId,
   voiceName,
-  voiceFile,
+  voicePath,
   isLoading,
   isUploading,
   onSelectedVoiceChange,
   onVoiceNameChange,
-  onVoiceFileChange,
+  onPickVoiceFile,
   onSubmit,
   onDeleteVoice,
   onPreviewError,
@@ -108,7 +109,6 @@ export function VoiceLibrary({
         audio.pause();
         releaseAudioPlayback(audio);
       }
-      for (const url of urls.values()) URL.revokeObjectURL(url);
       urls.clear();
     };
   }, [previewUrls]);
@@ -125,11 +125,7 @@ export function VoiceLibrary({
       setPreviewingId(null);
       setLoadingPreviewId(null);
     }
-    const cachedUrl = previewUrls.get(voice.id);
-    if (cachedUrl) {
-      URL.revokeObjectURL(cachedUrl);
-      previewUrls.delete(voice.id);
-    }
+    previewUrls.delete(voice.id);
     setDeletingId(voice.id);
     try {
       await onDeleteVoice(voice.id);
@@ -159,16 +155,8 @@ export function VoiceLibrary({
     if (!url) {
       setLoadingPreviewId(voice.id);
       try {
-        const response = await fetch("/api/voices/preview", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ voiceId: voice.id }),
-        });
-        if (!response.ok) {
-          const body = await response.json().catch(() => null) as { error?: string } | null;
-          throw new Error(body?.error ?? "Could not preview this voice.");
-        }
-        url = URL.createObjectURL(await response.blob());
+        const preview = await previewVoice(voice.id);
+        url = resolveAssetUrl(preview.path);
         previewUrls.set(voice.id, url);
       } catch (error) {
         if (token === previewTokenRef.current) {
@@ -216,10 +204,10 @@ export function VoiceLibrary({
         </div>
         <AddVoiceDialog
           voiceName={voiceName}
-          voiceFile={voiceFile}
+          voicePath={voicePath}
           isUploading={isUploading}
           onVoiceNameChange={onVoiceNameChange}
-          onVoiceFileChange={onVoiceFileChange}
+          onPickVoiceFile={onPickVoiceFile}
           onSubmit={onSubmit}
         />
       </div>

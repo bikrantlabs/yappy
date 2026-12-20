@@ -9,10 +9,12 @@ import { NOISE_CLAMP_LIMITS, TEMPERATURE_LIMITS } from "@/lib/tts/settings";
 import { AdvancedControls } from "./studio/AdvancedControls";
 import { GeneratorPanel } from "./studio/GeneratorPanel";
 import { GenerationHistory } from "./studio/GenerationHistory";
+import { ModelSplash } from "./studio/ModelSplash";
 import { PawPrint } from "./studio/PetDecor";
 import { StudioFeedback } from "./studio/StudioFeedback";
 import { StudioHeader } from "./studio/StudioHeader";
-import { requestJson } from "./studio/request-json";
+import { addVoice, deleteGeneration, deleteVoice, generateSpeech, getModelStatus, isTauri, listGenerations, listVoices, listenModelProgress, openLogsFolder, pickVoiceFile, prepareModel, saveGeneration } from "./studio/tauri-bridge";
+import type { ModelStatus } from "./studio/tauri-bridge";
 import type { Generation, PresetVoice, Voice } from "./studio/types";
 import { VoiceLibrary } from "./studio/VoiceLibrary";
 
@@ -24,7 +26,7 @@ export default function TtsStudio() {
   const [latestAudio, setLatestAudio] = useState<Generation | null>(null);
   const [selectedVoiceId, setSelectedVoiceId] = useState("");
   const [voiceName, setVoiceName] = useState("");
-  const [voiceFile, setVoiceFile] = useState<File | null>(null);
+  const [voicePath, setVoicePath] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [temperature, setTemperature] = useState(String(TEMPERATURE_LIMITS.default));
   const [noiseClamp, setNoiseClamp] = useState(String(NOISE_CLAMP_LIMITS.default));
@@ -33,10 +35,63 @@ export default function TtsStudio() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [modelStatus, setModelStatus] = useState<ModelStatus | null>(null);
+  const [splashMounted, setSplashMounted] = useState(false);
+  const modelReady = modelStatus?.state === "ready";
+
+  useEffect(() => {
+    if (!isTauri()) {
+      queueMicrotask(() => {
+        setModelStatus({ state: "ready", stage: null, downloadedBytes: 0, cloningReady: true, message: null });
+      });
+      return;
+    }
+    let active = true;
+    let unlisten: (() => void) | undefined;
+
+    function applyStatus(status: ModelStatus) {
+      if (!active) return;
+      if (status.state !== "ready") setSplashMounted(true);
+      setModelStatus(status);
+    }
+
+    async function bootModel() {
+      try {
+        unlisten = await listenModelProgress(applyStatus);
+        const status = await getModelStatus();
+        if (!active) return;
+        applyStatus(status);
+        if (status.state !== "ready") {
+          // Progress (including fast failures) arrives through model-progress events.
+          await prepareModel();
+        }
+      } catch (requestError) {
+        applyStatus({
+          state: "error",
+          stage: null,
+          downloadedBytes: 0,
+          cloningReady: false,
+          message: requestError instanceof Error ? requestError.message : "Could not check the voice model.",
+        });
+      }
+    }
+
+    void bootModel();
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!modelReady) return;
+    const timer = window.setTimeout(() => setSplashMounted(false), 540);
+    return () => window.clearTimeout(timer);
+  }, [modelReady]);
 
   useEffect(() => {
     const root = studioRef.current;
-    if (!root || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!root || !modelReady || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const context = gsap.context(() => {
       const entrance = gsap.timeline({ defaults: { ease: "power3.out" } });
@@ -46,7 +101,7 @@ export default function TtsStudio() {
     }, root);
 
     return () => context.revert();
-  }, []);
+  }, [modelReady]);
 
   useEffect(() => {
     if (!notice && !error) return;
@@ -127,27 +182,21 @@ export default function TtsStudio() {
   }, [isGenerating]);
 
   async function refreshLibrary() {
-    const [voiceData, generationData] = await Promise.all([
-      requestJson<{ voices: Voice[]; presets: PresetVoice[] }>("/api/voices"),
-      requestJson<{ generations: Generation[] }>("/api/generations"),
-    ]);
+    const [voiceData, generationData] = await Promise.all([listVoices(), listGenerations()]);
     setVoices(voiceData.voices);
     setPresets(voiceData.presets);
-    setGenerations(generationData.generations);
+    setGenerations(generationData);
     setSelectedVoiceId((current) => current || voiceData.voices[0]?.id || voiceData.presets[0]?.id || "");
   }
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      requestJson<{ voices: Voice[]; presets: PresetVoice[] }>("/api/voices"),
-      requestJson<{ generations: Generation[] }>("/api/generations"),
-    ])
+    Promise.all([listVoices(), listGenerations()])
       .then(([voiceData, generationData]) => {
         if (!active) return;
         setVoices(voiceData.voices);
         setPresets(voiceData.presets);
-        setGenerations(generationData.generations);
+        setGenerations(generationData);
         setSelectedVoiceId(voiceData.voices[0]?.id ?? voiceData.presets[0]?.id ?? "");
       })
       .catch((requestError: unknown) => {
@@ -159,29 +208,37 @@ export default function TtsStudio() {
     return () => { active = false; };
   }, []);
 
+  async function handlePickVoiceFile() {
+    setError("");
+    setNotice("");
+    try {
+      const path = await pickVoiceFile();
+      if (path) {
+        setVoicePath(path);
+      }
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not open the file picker.");
+    }
+  }
+
   async function handleUpload(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setNotice("");
-    if (!voiceFile) {
+    if (!voicePath) {
       setError("Choose a WAV or MP3 reference audio file.");
       return;
     }
 
-    const form = event.currentTarget;
-    const formData = new FormData();
-    formData.set("name", voiceName);
-    formData.set("file", voiceFile);
     setIsUploading(true);
 
     try {
-      const result = await requestJson<{ voice: Voice }>("/api/voices", { method: "POST", body: formData });
+      const voice = await addVoice(voiceName, voicePath);
       await refreshLibrary();
-      setSelectedVoiceId(result.voice.id);
+      setSelectedVoiceId(voice.id);
       setVoiceName("");
-      setVoiceFile(null);
-      form.reset();
-      setNotice(`Saved “${result.voice.name}” to the kennel.`);
+      setVoicePath(null);
+      setNotice(`Saved “${voice.name}” to the kennel.`);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not save this voice.");
     } finally {
@@ -215,19 +272,15 @@ export default function TtsStudio() {
     }
     setIsGenerating(true);
     try {
-      const result = await requestJson<{ generation: Generation }>("/api/generations", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          text,
-          voiceId: selectedVoiceId,
-          temperature: temperatureValue,
-          noiseClamp: noiseClampValue,
-        }),
+      const generation = await generateSpeech({
+        text,
+        voiceId: selectedVoiceId,
+        temperature: temperatureValue,
+        noiseClamp: noiseClampValue,
       });
-      setGenerations((current) => [result.generation, ...current]);
-      setLatestAudio(result.generation);
-      setNotice("Audio fetched and saved to your local history.");
+      setGenerations((current) => [generation, ...current]);
+      setLatestAudio(generation);
+      setNotice("Audio fetched and saved to your history.");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not generate audio.");
     } finally {
@@ -239,11 +292,7 @@ export default function TtsStudio() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/voices/${encodeURIComponent(voiceId)}`, { method: "DELETE" });
-      if (!response.ok) {
-        const body = await response.json().catch(() => null) as { error?: string } | null;
-        throw new Error(body?.error ?? "Could not delete this voice.");
-      }
+      await deleteVoice(voiceId);
       const remainingVoices = voices.filter((voice) => voice.id !== voiceId);
       setVoices(remainingVoices);
       if (selectedVoiceId === voiceId) {
@@ -259,11 +308,7 @@ export default function TtsStudio() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/generations/${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (!response.ok) {
-        const body = await response.json().catch(() => null) as { error?: string } | null;
-        throw new Error(body?.error ?? "Could not delete this render.");
-      }
+      await deleteGeneration(id);
       setGenerations((current) => current.filter((generation) => generation.id !== id));
       setLatestAudio((current) => (current?.id === id ? null : current));
       setNotice("Render dropped from recent history.");
@@ -272,9 +317,49 @@ export default function TtsStudio() {
     }
   }
 
+  async function handleSaveGeneration(id: string) {
+    setError("");
+    setNotice("");
+    try {
+      const savedPath = await saveGeneration(id);
+      if (savedPath) {
+        setNotice("Audio saved to your Mac.");
+      }
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not save this render.");
+    }
+  }
+
+  async function handleRetryModel() {
+    setModelStatus((current) => ({
+      state: "preparing",
+      stage: "downloading",
+      downloadedBytes: current?.downloadedBytes ?? 0,
+      cloningReady: current?.cloningReady ?? false,
+      message: null,
+    }));
+    try {
+      await prepareModel();
+    } catch (requestError) {
+      setModelStatus({
+        state: "error",
+        stage: null,
+        downloadedBytes: 0,
+        cloningReady: false,
+        message: requestError instanceof Error ? requestError.message : "Could not retry the voice model download.",
+      });
+    }
+  }
+
+  function handleShowLogs() {
+    void openLogsFolder().catch(() => undefined);
+  }
+
   const selectedVoiceName = [...voices, ...presets].find((voice) => voice.id === selectedVoiceId)?.name ?? "No voice";
 
   return (
+    <>
+      {modelReady ? (
     <Drawer swipeDirection="right">
       <main id="top" ref={studioRef} className="relative isolate min-h-dvh w-full overflow-x-clip bg-background text-foreground transition-colors">
         <div aria-hidden="true" className="paw-backdrop pointer-events-none absolute inset-0 -z-10 opacity-[0.13] dark:opacity-[0.08]" />
@@ -291,6 +376,7 @@ export default function TtsStudio() {
                 onTextChange={setText}
                 onSubmit={handleGenerateSubmit}
                 onDeleteLatest={handleDeleteGeneration}
+                onSaveLatest={handleSaveGeneration}
               />
               <AdvancedControls
                 temperature={temperature}
@@ -305,12 +391,12 @@ export default function TtsStudio() {
               presets={presets}
               selectedVoiceId={selectedVoiceId}
               voiceName={voiceName}
-              voiceFile={voiceFile}
+              voicePath={voicePath}
               isLoading={isLoading}
               isUploading={isUploading}
               onSelectedVoiceChange={setSelectedVoiceId}
               onVoiceNameChange={setVoiceName}
-              onVoiceFileChange={setVoiceFile}
+              onPickVoiceFile={handlePickVoiceFile}
               onSubmit={handleUpload}
               onDeleteVoice={handleDeleteVoice}
               onPreviewError={(message) => { setNotice(""); setError(message); }}
@@ -339,12 +425,27 @@ export default function TtsStudio() {
               <X size={16} weight="bold" aria-hidden="true" />
             </DrawerClose>
           </div>
-          <DrawerDescription className="text-[13px] text-muted-foreground">Fetched audio saved locally on this Mac.</DrawerDescription>
+          <DrawerDescription className="text-[13px] text-muted-foreground">Fetched audio from your recent renders.</DrawerDescription>
         </DrawerHeader>
         <div className="voice-scrollbar min-h-0 flex-1 overflow-y-auto p-5">
-          <GenerationHistory generations={generations} onDelete={handleDeleteGeneration} />
+          <GenerationHistory
+            generations={generations}
+            onDelete={handleDeleteGeneration}
+            onSave={handleSaveGeneration}
+            onError={(message) => { setNotice(""); setError(message); }}
+          />
         </div>
       </DrawerContent>
     </Drawer>
+      ) : null}
+      {splashMounted ? (
+        <ModelSplash
+          status={modelStatus}
+          leaving={modelReady}
+          onRetry={() => void handleRetryModel()}
+          onShowLogs={handleShowLogs}
+        />
+      ) : null}
+    </>
   );
 }

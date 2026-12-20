@@ -3,12 +3,15 @@ import { useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { claimAudioPlayback, releaseAudioPlayback } from "./audio-playback";
 import { DogBedIllustration } from "./PetDecor";
-import { formatDate } from "./request-json";
+import { formatDate } from "./format";
+import { copyText, resolveAudioUrl } from "./tauri-bridge";
 import type { Generation } from "./types";
 
 interface GenerationHistoryProps {
   generations: Generation[];
   onDelete: (id: string) => Promise<void>;
+  onSave: (id: string) => Promise<void>;
+  onError: (message: string) => void;
 }
 
 function formatTime(seconds: number) {
@@ -16,14 +19,16 @@ function formatTime(seconds: number) {
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
 }
 
-function RenderItem({ generation, onDelete }: { generation: Generation; onDelete: (id: string) => Promise<void> }) {
+function RenderItem({ generation, onDelete, onSave, onError }: { generation: Generation; onDelete: (id: string) => Promise<void>; onSave: (id: string) => Promise<void>; onError: (message: string) => void }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
   const bars = Array.from({ length: 32 }, (_, index) => 22 + ((index * 37 + generation.id.length * 9) % 72));
+  const audioUrl = resolveAudioUrl(generation);
 
   async function togglePlayback() {
     const audio = audioRef.current;
@@ -55,13 +60,22 @@ function RenderItem({ generation, onDelete }: { generation: Generation; onDelete
     }
   }
 
-  async function copyText() {
+  async function handleSave() {
+    setIsSaving(true);
     try {
-      await navigator.clipboard.writeText(generation.text);
+      await onSave(generation.id);
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function copyGenerationText() {
+    try {
+      await copyText(generation.text);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard access can be blocked by the browser.
+    } catch (copyError) {
+      onError(copyError instanceof Error ? copyError.message : "Could not copy that text.");
     }
   }
 
@@ -82,7 +96,7 @@ function RenderItem({ generation, onDelete }: { generation: Generation; onDelete
         <div className="flex items-baseline justify-between gap-3 text-[15px]">
           <div className="flex min-w-0 items-center gap-1.5">
             <strong className="truncate font-bold">{generation.voiceName}</strong>
-            <button type="button" onClick={() => void copyText()} className="grid size-6 shrink-0 place-items-center rounded-[8px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Copy ${generation.voiceName} text`} title={copied ? "Copied!" : "Copy text"}>{copied ? <Check size={14} weight="bold" aria-hidden="true" /> : <Copy size={14} weight="regular" aria-hidden="true" />}</button>
+            <button type="button" onClick={() => void copyGenerationText()} className="grid size-6 shrink-0 place-items-center rounded-[8px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Copy ${generation.voiceName} text`} title={copied ? "Copied!" : "Copy text"}>{copied ? <Check size={14} weight="bold" aria-hidden="true" /> : <Copy size={14} weight="regular" aria-hidden="true" />}</button>
           </div>
           <time className="shrink-0 font-mono text-[12px] text-muted-foreground" dateTime={new Date(generation.createdAt).toISOString()}>{formatDate(generation.createdAt)}</time>
         </div>
@@ -100,13 +114,13 @@ function RenderItem({ generation, onDelete }: { generation: Generation; onDelete
           <span className="hidden w-9 shrink-0 text-right font-mono text-[12px] text-muted-foreground min-[380px]:block">{formatTime(duration)}</span>
         </div>
         <button type="button" disabled={isDeleting} className="grid size-10 shrink-0 place-items-center rounded-[13px] border-2 border-border text-muted-foreground transition-colors hover:border-coral hover:bg-coral/10 hover:text-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" onClick={handleDelete} aria-label={`Delete ${generation.voiceName} render`}><Trash size={17} weight="regular" /></button>
-        <a className="grid size-10 shrink-0 place-items-center rounded-[13px] border-2 border-border text-muted-foreground transition-colors hover:border-primary hover:bg-secondary hover:text-foreground" href={generation.audioUrl} download={`yappy-${generation.id}.wav`} aria-label={`Download ${generation.voiceName} audio`}><DownloadSimple size={17} weight="regular" /></a>
+        <button type="button" disabled={isSaving} className="grid size-10 shrink-0 place-items-center rounded-[13px] border-2 border-border text-muted-foreground transition-colors hover:border-primary hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" onClick={() => void handleSave()} aria-label={`Download ${generation.voiceName} audio`}><DownloadSimple size={17} weight="regular" /></button>
       </div>
       <audio
         ref={audioRef}
         className="hidden"
         preload="metadata"
-        src={generation.audioUrl}
+        src={audioUrl}
         onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)}
         onTimeUpdate={(event) => {
           const audio = event.currentTarget;
@@ -120,7 +134,7 @@ function RenderItem({ generation, onDelete }: { generation: Generation; onDelete
   );
 }
 
-export function GenerationHistory({ generations, onDelete }: GenerationHistoryProps) {
+export function GenerationHistory({ generations, onDelete, onSave, onError }: GenerationHistoryProps) {
   return (
     <section aria-label="Recent renders">
       {generations.length === 0 ? (
@@ -130,7 +144,7 @@ export function GenerationHistory({ generations, onDelete }: GenerationHistoryPr
         </div>
       ) : (
         <ol className="grid gap-3 pb-1">
-          {generations.map((generation) => <RenderItem key={generation.id} generation={generation} onDelete={onDelete} />)}
+          {generations.map((generation) => <RenderItem key={generation.id} generation={generation} onDelete={onDelete} onSave={onSave} onError={onError} />)}
         </ol>
       )}
     </section>

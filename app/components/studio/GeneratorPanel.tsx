@@ -15,6 +15,7 @@ interface GeneratorPanelProps {
   onTextChange: (text: string) => void;
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
   onDeleteLatest: (id: string) => Promise<void>;
+  onSaveLatest: (id: string) => Promise<void>;
 }
 
 const BAR_COLORS = ["bg-primary", "bg-gold", "bg-coral"];
@@ -28,6 +29,7 @@ export function GeneratorPanel({
   onTextChange,
   onSubmit,
   onDeleteLatest,
+  onSaveLatest,
 }: GeneratorPanelProps) {
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const bubbleCopy = isGenerating
@@ -87,7 +89,7 @@ export function GeneratorPanel({
           </div>
         </div>
 
-        {latestAudio ? <LatestAudio key={latestAudio.id} generation={latestAudio} onDelete={onDeleteLatest} /> : null}
+        {latestAudio ? <LatestAudio key={latestAudio.id} generation={latestAudio} onDelete={onDeleteLatest} onSave={onSaveLatest} /> : null}
 
         <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2 text-[14px] text-muted-foreground">

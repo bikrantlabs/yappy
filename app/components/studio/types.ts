@@ -13,4 +13,5 @@ export interface Generation {
   voiceName: string;
   createdAt: number;
   audioUrl: string;
+  audioPath?: string;
 }
