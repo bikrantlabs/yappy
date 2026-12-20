@@ -42,7 +42,7 @@ export default function TtsStudio() {
   useEffect(() => {
     if (!isTauri()) {
       queueMicrotask(() => {
-        setModelStatus({ state: "ready", stage: null, downloadedBytes: 0, cloningReady: true, message: null });
+        setModelStatus({ state: "ready", stage: null, downloadedBytes: 0, totalBytes: 0, cloningReady: true, message: null });
       });
       return;
     }
@@ -70,6 +70,7 @@ export default function TtsStudio() {
           state: "error",
           stage: null,
           downloadedBytes: 0,
+          totalBytes: 0,
           cloningReady: false,
           message: requestError instanceof Error ? requestError.message : "Could not check the voice model.",
         });
@@ -335,6 +336,7 @@ export default function TtsStudio() {
       state: "preparing",
       stage: "downloading",
       downloadedBytes: current?.downloadedBytes ?? 0,
+      totalBytes: current?.totalBytes ?? 0,
       cloningReady: current?.cloningReady ?? false,
       message: null,
     }));
@@ -345,6 +347,7 @@ export default function TtsStudio() {
         state: "error",
         stage: null,
         downloadedBytes: 0,
+        totalBytes: 0,
         cloningReady: false,
         message: requestError instanceof Error ? requestError.message : "Could not retry the voice model download.",
       });

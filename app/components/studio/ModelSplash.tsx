@@ -111,7 +111,13 @@ export function ModelSplash({ status, leaving, onRetry, onShowLogs }: ModelSplas
   const copy = copyFor(status);
   const isError = copy.stage === "error";
   const showProgressMeta = copy.stage === "downloading" || copy.stage === "loading" || copy.stage === "preparing";
-  const downloadedLabel = formatMegabytes(status?.downloadedBytes ?? 0);
+  const downloadedBytes = status?.downloadedBytes ?? 0;
+  const totalBytes = status?.totalBytes ?? 0;
+  const downloadedLabel = formatMegabytes(downloadedBytes);
+  const totalLabel = formatMegabytes(totalBytes);
+  const progress =
+    totalBytes > 0 ? Math.min(100, Math.max(0, (downloadedBytes / totalBytes) * 100)) : null;
+  const progressWidth = copy.stage === "ready" ? 100 : progress;
 
   return (
     <div
@@ -199,9 +205,11 @@ export function ModelSplash({ status, leaving, onRetry, onShowLogs }: ModelSplas
                 aria-label="Preparing voice model"
                 aria-valuemin={0}
                 aria-valuemax={100}
+                aria-valuenow={progressWidth !== null ? Math.round(progressWidth) : undefined}
               >
                 <div
-                  className={`splash-progress-fill h-full rounded-full bg-gradient-to-r from-primary via-gold to-coral ${copy.stage === "ready" ? "is-done" : ""}`}
+                  className={`splash-progress-fill h-full rounded-full bg-gradient-to-r from-primary via-gold to-coral ${copy.stage === "ready" ? "is-done" : ""} ${progressWidth !== null && copy.stage !== "ready" ? "is-determinate" : ""}`}
+                  style={progressWidth !== null && copy.stage !== "ready" ? { width: `${progressWidth}%` } : undefined}
                 />
               </div>
               <div className="mt-2.5 flex items-center justify-between gap-3 text-[12px] text-muted-foreground">
@@ -210,7 +218,9 @@ export function ModelSplash({ status, leaving, onRetry, onShowLogs }: ModelSplas
                   {showProgressMeta ? (
                     <>
                       <ElapsedClock />
-                      {downloadedLabel ? ` · ${downloadedLabel} downloaded` : ""}
+                      {downloadedLabel
+                        ? ` · ${downloadedLabel}${totalLabel && totalLabel !== downloadedLabel ? ` / ${totalLabel}` : ""}`
+                        : ""}
                     </>
                   ) : null}
                 </span>

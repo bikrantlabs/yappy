@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Yappy — Lightweight Voice Editor",
-  description: "A small, local voice editor for generating speech with Pocket TTS.",
+  description: "A small, local voice editor for generating speech.",
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },

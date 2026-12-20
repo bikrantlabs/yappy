@@ -42,6 +42,10 @@ pub fn models_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("models")
 }
 
+pub fn model_archive_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("models.zip.part")
+}
+
 pub fn legacy_hub_dir() -> Option<PathBuf> {
     legacy_hub_dir_from(
         std::env::var_os("HF_HUB_CACHE"),
@@ -214,6 +218,7 @@ mod tests {
         assert_eq!(previews_dir(root), root.join("previews"));
         assert_eq!(logs_dir(root), root.join("logs"));
         assert_eq!(models_dir(root), root.join("models"));
+        assert_eq!(model_archive_path(root), root.join("models.zip.part"));
     }
 
     #[test]

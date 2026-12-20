@@ -37,6 +37,7 @@ export interface ModelStatus {
   state: ModelState;
   stage: ModelStage | null;
   downloadedBytes: number;
+  totalBytes: number;
   cloningReady: boolean;
   message: string | null;
 }
