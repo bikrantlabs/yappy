@@ -11,6 +11,7 @@ A small local desktop voice studio for generating speech on your computer built 
     <td><img src="public/promo-shots/yappy-shot-4-local-free.png"></td>
   </tr>
 </table>
+
 ## Install (macOS)
 
 1. Download **[Yappy_0.1.0_aarch64.dmg](https://github.com/bikrantlabs/yappy/releases/download/v0.1.0/Yappy_0.1.0_aarch64.dmg)**.
