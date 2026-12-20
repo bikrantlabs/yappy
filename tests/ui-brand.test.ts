@@ -107,4 +107,19 @@ describe("Yappy lightweight brand contract", () => {
     expect(studio).toContain("overflow-x-clip");
     expect(studio).not.toContain("overflow-hidden");
   });
+
+  it("renders studio feedback outside the animated drawer layout", async () => {
+    const studio = await source("TtsStudio.tsx");
+    expect(studio.indexOf("</Drawer>")).toBeLessThan(studio.indexOf("<StudioFeedback"));
+  });
+
+  it("provides a Webpack-compatible Tailwind build setup", async () => {
+    const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+    const nextConfig = await readFile(new URL("../next.config.ts", import.meta.url), "utf8");
+
+    expect(packageJson.scripts.dev).toContain("--webpack");
+    expect(packageJson.scripts.build).toContain("--webpack");
+    expect(packageJson.devDependencies["@tailwindcss/webpack"]).toBeTruthy();
+    expect(nextConfig).toContain("@tailwindcss/webpack");
+  });
 });

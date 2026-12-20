@@ -362,7 +362,6 @@ export default function TtsStudio() {
                 onTemperatureChange={setTemperature}
                 onNoiseClampChange={setNoiseClamp}
               />
-              <StudioFeedback error={error} notice={notice} />
             </div>
             <VoiceLibrary
               voices={voices}
@@ -416,6 +415,7 @@ export default function TtsStudio() {
       </DrawerContent>
     </Drawer>
       ) : null}
+      {modelReady ? <StudioFeedback error={error} notice={notice} /> : null}
       {splashMounted ? (
         <ModelSplash
           status={modelStatus}
