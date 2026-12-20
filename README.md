@@ -16,7 +16,7 @@ xattr -dr com.apple.quarantine /Applications/Yappy.app
 
 ### First launch
 
-On first launch, Yappy shows a setup splash while it downloads the model bundle from GitHub (about 469 MB), verifies it, unpacks it into `~/.yappy/models/`, and warms it up. The splash reports real download progress and has **Try again** / **Show logs** if anything goes wrong. Partial downloads are kept, so retrying can resume.
+On first launch, Yappy shows a setup splash while it downloads the model bundle from GitHub (about 469 MB), verifies it, unpacks it into `~/.yappy/models/`, and warms it up. The splash reports real download progress and has **Try again**  if anything goes wrong. Partial downloads are kept, so retrying can resume.
 
 After setup, the models are cached locally and later launches open straight to the studio, offline. You do not need to install anything else or sign in to any service. Built-in voices and voice cloning work out of the box.
 
@@ -33,21 +33,12 @@ After setup, the models are cached locally and later launches open straight to t
 - **Preview:** play a short sample of any voice before generating.
 - **Recent renders:** generated audio is saved locally and listed in the history drawer. Delete renders you no longer need.
 - **Download audio:** the download button opens a native save dialog and copies the WAV to the location you choose.
-- **Help menu:** opens the GitHub repository and issue tracker, shows the data folder, and shows the logs folder.
 
 Voice samples should only be used with the speaker's explicit, lawful consent.
 
-## Local files
+&nbsp;
 
-All app-managed files stay outside the repository in `~/.yappy/`:
-
-- `yappy.sqlite` — voice and generation history
-- `voices/<id>/source.wav` or `source.mp3` — uploaded reference audio
-- `voices/<id>/voice.safetensors` — reusable voice state
-- `outputs/<id>.wav` — generated audio
-- `previews/<hash>.wav` — cached voice previews
-- `logs/yappy.log` — structured application log, rotated at 10 MB and retaining up to five rotated files
-- `models/` — model cache (previously `~/.cache/huggingface/hub/`; existing model folders there are copied over automatically on first setup)
+## Uninstall
 
 To uninstall, delete **Yappy** from Applications. Delete `~/.yappy/` to remove voices, renders, logs, and the downloaded models.
 
