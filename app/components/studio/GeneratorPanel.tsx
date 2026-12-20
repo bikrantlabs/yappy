@@ -36,10 +36,10 @@ export function GeneratorPanel({
     ? "Sniffing out the right words…"
     : text.trim()
       ? "Tail’s wagging — time to fetch!"
-      : "Woof! What should I say?";
+      : "Woof, what should I say?";
 
   return (
-    <section className="rounded-3xl border-2 border-border bg-card px-5 py-4 shadow-[0_8px_0_0_var(--sticker-shadow)] sm:p-6" aria-labelledby="generate-heading">
+    <section className="rounded-3xl border-2 border-border bg-card px-5 py-4 shadow-[0_8px_0_0_var(--sticker-shadow)] sm:p-6" aria-label="Generate speech">
       <div className="flex items-start gap-3 sm:gap-4">
         <YappyPet size={112} thinking={isGenerating} className="-mt-2 h-auto w-[84px] shrink-0 sm:w-[112px]" />
         <div className="min-w-0 flex-1 pt-1">
@@ -47,9 +47,6 @@ export function GeneratorPanel({
             <span aria-hidden="true" className="absolute -left-1.5 top-5 size-3 rotate-45 border-b-2 border-l-2 border-border bg-background" />
             {bubbleCopy}
           </div>
-          <h2 id="generate-heading" className="mt-3 text-[22px] font-bold tracking-[-0.015em]">
-            Generate speech
-          </h2>
         </div>
         <div className="render-waveform hidden h-10 shrink-0 items-center gap-1 sm:flex" aria-hidden="true">
           {Array.from({ length: 20 }, (_, index) => (
@@ -93,7 +90,6 @@ export function GeneratorPanel({
 
         <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2 text-[14px] text-muted-foreground">
-            <Waveform size={16} weight="bold" aria-hidden="true" />
             <span className="rounded-[12px] border-2 border-border bg-secondary px-3 py-1.5 text-[13px] font-medium text-secondary-foreground">
               Voice <strong className="font-bold">{selectedVoiceName}</strong>
             </span>
@@ -104,7 +100,7 @@ export function GeneratorPanel({
             disabled={isLoading || isGenerating || selectedVoiceName === "No voice" || !text.trim()}
           >
             <Waveform size={16} weight="bold" aria-hidden="true" />
-            <span>{isGenerating ? "Fetching…" : "Fetch audio"}</span>
+            <span>{isGenerating ? "Generating…" : "Generate"}</span>
           </Button>
         </div>
       </form>

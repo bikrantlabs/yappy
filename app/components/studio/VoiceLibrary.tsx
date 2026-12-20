@@ -19,7 +19,7 @@ interface VoiceLibraryProps {
   onSelectedVoiceChange: (voiceId: string) => void;
   onVoiceNameChange: (name: string) => void;
   onPickVoiceFile: () => Promise<void>;
-  onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
+  onSubmit: (event: SubmitEvent<HTMLFormElement>) => Promise<string | null>;
   onDeleteVoice: (voiceId: string) => Promise<void>;
   onPreviewError: (message: string) => void;
 }
@@ -46,7 +46,7 @@ function VoiceRow({ voice, kind, selected, previewing, previewLoading, onSelect,
         ) : (
           <span className="grid size-9.5 place-items-center rounded-[12px] border border-primary/20 bg-teal-soft text-teal"><Waveform size={18} weight="regular" /></span>
         )}
-        <span className="min-w-0"><strong className="block truncate text-[15px] font-bold text-foreground">{voice.name}</strong><small className="block text-[12px] font-medium text-muted-foreground">{kind}</small></span>
+        <span className="min-w-0"><strong className="block truncate text-[15px] font-bold text-foreground">{voice.name}</strong></span>
       </button>
       <div className={`mr-2 flex shrink-0 items-center gap-1.5 transition-opacity ${showActions ? "opacity-100" : "opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"}`}>
         {onDelete ? (

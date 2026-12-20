@@ -115,50 +115,21 @@ export default function TtsStudio() {
 
   useEffect(() => {
     if (!latestAudio || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const source = studioRef.current?.querySelector<HTMLElement>("[data-latest-audio]");
     const target = document.querySelector<HTMLElement>("[data-history-trigger]");
-    if (!source || !target) return;
+    if (!target) return;
 
-    const sourceRect = source.getBoundingClientRect();
-    const targetRect = target.getBoundingClientRect();
-    const chip = document.createElement("div");
-    chip.setAttribute("aria-hidden", "true");
-    chip.style.cssText =
-      "position:fixed;left:0;top:0;z-index:60;display:flex;align-items:center;gap:2px;height:28px;padding:0 10px;border-radius:999px;border:2px solid var(--border);background:var(--card);box-shadow:0 6px 16px rgba(58,33,28,0.18);pointer-events:none;";
-    for (let index = 0; index < 5; index += 1) {
-      const bar = document.createElement("span");
-      bar.style.cssText = `display:block;width:3px;border-radius:999px;background:var(--primary);height:${8 + ((index * 5) % 12)}px;`;
-      chip.appendChild(bar);
-    }
-    document.body.appendChild(chip);
-
-    const chipRect = chip.getBoundingClientRect();
-    const startX = sourceRect.left + 24 - chipRect.width / 2;
-    const startY = sourceRect.top + sourceRect.height / 2 - chipRect.height / 2;
-    const endX = targetRect.left + targetRect.width / 2 - chipRect.width / 2;
-    const endY = targetRect.top + targetRect.height / 2 - chipRect.height / 2;
-    const midX = (startX + endX) / 2;
-    const midY = Math.min(startY, endY) - 48;
-
-    const flight = gsap.timeline({
-      defaults: { ease: "power2.inOut" },
-      onComplete: () => chip.remove(),
+    const bobble = gsap.timeline({
+      onComplete: () => gsap.set(target, { clearProps: "transform" }),
     });
-    flight
-      .fromTo(chip, { x: startX, y: startY, scale: 0.85, opacity: 0 }, { x: startX, y: startY, scale: 1, opacity: 1, duration: 0.14 })
-      .to(chip, { x: midX, y: midY, duration: 0.28 })
-      .to(chip, { x: endX, y: endY, scale: 0.45, opacity: 0.9, duration: 0.34 }, ">-0.02")
-      .add(() => {
-        gsap.fromTo(target, { scale: 1 }, { scale: 1.06, duration: 0.14, yoyo: true, repeat: 1, ease: "power1.out", clearProps: "transform" });
-        const icon = target.querySelector<HTMLElement>("[data-history-icon]");
-        if (icon) {
-          gsap.fromTo(icon, { y: -5, scale: 0.75, rotate: -12 }, { y: 0, scale: 1, rotate: 0, duration: 0.42, ease: "back.out(2.2)", clearProps: "transform" });
-        }
-      });
+    bobble
+      .to(target, { y: -5, rotate: -3, scale: 1.03, duration: 0.13, ease: "power2.out" })
+      .to(target, { y: 0, rotate: 2.5, scale: 1, duration: 0.16, ease: "power2.inOut" })
+      .to(target, { y: -2, rotate: -1.5, duration: 0.11, ease: "power2.out" })
+      .to(target, { y: 0, rotate: 0, duration: 0.16, ease: "power2.out" });
 
     return () => {
-      flight.kill();
-      chip.remove();
+      bobble.kill();
+      gsap.set(target, { clearProps: "transform" });
     };
   }, [latestAudio]);
 
@@ -222,13 +193,14 @@ export default function TtsStudio() {
     }
   }
 
-  async function handleUpload(event: SubmitEvent<HTMLFormElement>) {
+  async function handleUpload(event: SubmitEvent<HTMLFormElement>): Promise<string | null> {
     event.preventDefault();
     setError("");
     setNotice("");
     if (!voicePath) {
-      setError("Choose a WAV or MP3 reference audio file.");
-      return;
+      const message = "Choose a WAV or MP3 reference audio file.";
+      setError(message);
+      return message;
     }
 
     setIsUploading(true);
@@ -240,8 +212,11 @@ export default function TtsStudio() {
       setVoiceName("");
       setVoicePath(null);
       setNotice(`Saved “${voice.name}” to the kennel.`);
+      return null;
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Could not save this voice.");
+      const message = requestError instanceof Error ? requestError.message : "Could not save this voice.";
+      setError(message);
+      return message;
     } finally {
       setIsUploading(false);
     }
@@ -387,7 +362,6 @@ export default function TtsStudio() {
                 onTemperatureChange={setTemperature}
                 onNoiseClampChange={setNoiseClamp}
               />
-              <StudioFeedback error={error} notice={notice} />
             </div>
             <VoiceLibrary
               voices={voices}
@@ -441,6 +415,7 @@ export default function TtsStudio() {
       </DrawerContent>
     </Drawer>
       ) : null}
+      {modelReady ? <StudioFeedback error={error} notice={notice} /> : null}
       {splashMounted ? (
         <ModelSplash
           status={modelStatus}

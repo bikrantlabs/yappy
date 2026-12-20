@@ -199,15 +199,9 @@
   background: rgba(194, 166, 152, 0.35);
 }
 
-@keyframes splash-bob {
-  0%, 100% { transform: translateY(0) rotate(-2deg); }
-  50% { transform: translateY(-9px) rotate(2deg); }
-}
-
-
 @keyframes splash-glow {
-  0%, 100% { box-shadow: 0 10px 0 0 var(--sticker-shadow), 0 0 0 0 rgba(47, 159, 174, 0.18); }
-  50% { box-shadow: 0 10px 0 0 var(--sticker-shadow), 0 0 0 16px rgba(47, 159, 174, 0); }
+  0% { transform: scale(0.96); opacity: 0.9; }
+  100% { transform: scale(1.28); opacity: 0; }
 }
 
 @keyframes splash-paw-float {
@@ -230,12 +224,14 @@
   100% { transform: translateX(340%); }
 }
 
-.splash-bob {
-  animation: splash-bob 3.4s ease-in-out infinite;
-}
-
-.splash-glow {
-  animation: splash-bob 3.4s ease-in-out infinite, splash-glow 2.8s ease-in-out infinite;
+.splash-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 3px rgba(47, 159, 174, 0.32), 0 0 22px 6px rgba(47, 159, 174, 0.18);
+  pointer-events: none;
+  animation: splash-glow 2.4s cubic-bezier(0.23, 1, 0.32, 1) infinite;
 }
 
 .splash-paw {
@@ -269,4 +265,38 @@
 .splash-progress-fill.is-determinate {
   animation: none;
   transition: width 0.25s ease-out;
+}
+
+.dog-bed-z {
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dog-bed-z1,
+.dog-bed-z2,
+.dog-bed-z3 {
+  animation: dog-bed-float 3.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.dog-bed-z2 { animation-delay: 0.4s; }
+.dog-bed-z3 { animation-delay: 0.8s; }
+
+.dog-bed-bone {
+  animation: dog-bed-breathe 4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes dog-bed-float {
+  0%, 100% { transform: translateY(0); opacity: 0.85; }
+  50% { transform: translateY(-2px); opacity: 1; }
+}
+
+@keyframes dog-bed-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.025); }
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowClockwise, FolderOpen } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PawPrint, YappyLogo } from "./PetDecor";
 import type { ModelStatus } from "./tauri-bridge";
 
@@ -108,7 +108,38 @@ function copyFor(status: ModelStatus | null) {
 }
 
 export function ModelSplash({ status, leaving, onRetry, onShowLogs }: ModelSplashProps) {
+  const logoRef = useRef<HTMLDivElement>(null);
   const copy = copyFor(status);
+
+  useEffect(() => {
+    const logo = logoRef.current;
+    if (!logo || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let cancelled = false;
+    let animation: Animation | null = null;
+
+    const bob = () => {
+      if (cancelled) return;
+      const lift = 5 + Math.random() * 5;
+      const tilt = (Math.random() * 2 - 1) * 4.5;
+      const drift = (Math.random() * 2 - 1) * 2.5;
+      const duration = 2400 + Math.random() * 1800;
+      animation = logo.animate(
+        [
+          { transform: "translate3d(0, 0, 0) rotate(0deg)" },
+          { transform: `translate3d(${drift}px, ${-lift}px, 0) rotate(${tilt}deg)`, offset: 0.5 },
+          { transform: "translate3d(0, 0, 0) rotate(0deg)" },
+        ],
+        { duration, easing: "cubic-bezier(0.37, 0, 0.63, 1)", iterations: 1 },
+      );
+      animation.onfinish = () => bob();
+    };
+
+    bob();
+    return () => {
+      cancelled = true;
+      animation?.cancel();
+    };
+  }, []);
   const isError = copy.stage === "error";
   const showProgressMeta = copy.stage === "downloading" || copy.stage === "loading" || copy.stage === "preparing";
   const downloadedBytes = status?.downloadedBytes ?? 0;
@@ -149,7 +180,7 @@ export function ModelSplash({ status, leaving, onRetry, onShowLogs }: ModelSplas
       ))}
 
       <div className="relative flex w-full max-w-md flex-col items-center text-center">
-        <div className={`splash-bob relative grid size-32 place-items-center rounded-[32px] border-2 border-border bg-card shadow-[0_10px_0_0_var(--sticker-shadow)] ${isError ? "" : "splash-glow"}`}>
+        <div ref={logoRef} className={`relative grid size-32 place-items-center rounded-[32px] border-2 border-border bg-card shadow-[0_10px_0_0_var(--sticker-shadow)] ${isError ? "" : "splash-glow"}`}>
           <YappyLogo className="h-auto w-28" />
         </div>
 
