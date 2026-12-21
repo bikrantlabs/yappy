@@ -1,3 +1,8 @@
+# AGENTS.md
+
+> [!CAUTION]
+> **Never use Turbopack in this project.** Always run Next.js with the webpack bundler. The package scripts (`pnpm dev`, `pnpm build`) already pass `--webpack`, and `pnpm tauri dev` / `pnpm tauri build` rely on those scripts. Never run `next dev` or `next build` without `--webpack`, and never pass `--turbopack`. Turbopack triggers a severe memory leak in this project that maxes out RAM and crashes the entire machine.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

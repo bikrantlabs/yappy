@@ -36,6 +36,19 @@ pub trait PocketTtsRunner: Send + Sync {
 
 pub struct SystemRunner;
 
+pub fn configure_background_command(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = command;
+    }
+}
+
 impl PocketTtsRunner for SystemRunner {
     fn run(
         &self,
@@ -44,7 +57,8 @@ impl PocketTtsRunner for SystemRunner {
         env: &[(OsString, OsString)],
         timeout: Duration,
     ) -> Result<(), RunnerError> {
-        let mut child = Command::new(executable)
+        let mut command = Command::new(executable);
+        command
             .args(args)
             .envs(
                 env.iter()
@@ -52,11 +66,11 @@ impl PocketTtsRunner for SystemRunner {
             )
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|error| {
-                RunnerError::new(format!("Could not start the speech engine: {error}"), "")
-            })?;
+            .stderr(Stdio::piped());
+        configure_background_command(&mut command);
+        let mut child = command.spawn().map_err(|error| {
+            RunnerError::new(format!("Could not start the speech engine: {error}"), "")
+        })?;
 
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
@@ -294,14 +308,15 @@ mod tests {
         fs::write(&dev_bin, b"dev").expect("dev bin");
         let resources = directory.path().join("Resources");
         fs::create_dir_all(resources.join("bin")).expect("resource dir");
+        let custom_bin = directory.path().join("custom").join("pocket-tts");
 
         let from_env = resolve_pocket_tts_bin(
-            Some(OsString::from("/custom/pocket-tts")),
+            Some(custom_bin.clone().into_os_string()),
             std::slice::from_ref(&dev_bin),
             Some(&resources),
             "pocket-tts",
         );
-        assert_eq!(from_env, std::path::PathBuf::from("/custom/pocket-tts"));
+        assert_eq!(from_env, custom_bin);
 
         let from_dev = resolve_pocket_tts_bin(
             Some(OsString::from("   ")),
@@ -337,24 +352,24 @@ mod tests {
 
     #[test]
     fn builds_export_and_generate_commands_in_expected_order() {
+        let source = Path::new("/data/source.wav").to_string_lossy().into_owned();
+        let tensor = Path::new("/data/voice.safetensors")
+            .to_string_lossy()
+            .into_owned();
+        let output = Path::new("/out/render.wav").to_string_lossy().into_owned();
         assert_eq!(
             export_voice_args(
-                std::path::Path::new("/data/source.wav"),
-                std::path::Path::new("/data/voice.safetensors")
+                Path::new("/data/source.wav"),
+                Path::new("/data/voice.safetensors")
             ),
-            vec![
-                "export-voice",
-                "/data/source.wav",
-                "/data/voice.safetensors",
-                "--quiet"
-            ]
+            vec!["export-voice", &source, &tensor, "--quiet"]
         );
 
         assert_eq!(
             generate_args(
                 "Hello there",
                 "alba",
-                std::path::Path::new("/out/render.wav"),
+                Path::new("/out/render.wav"),
                 0.3,
                 1.0
             ),
@@ -369,7 +384,7 @@ mod tests {
                 "--noise-clamp",
                 "1",
                 "--output-path",
-                "/out/render.wav",
+                &output,
                 "--quiet"
             ]
         );
@@ -377,7 +392,8 @@ mod tests {
 
     #[test]
     fn points_pocket_tts_at_the_yappy_model_cache() {
-        let data_dir = std::path::Path::new("/Users/tester/.yappy");
+        let data_dir = Path::new("/Users/tester/.yappy");
+        let expected_models = data_dir.join("models").to_string_lossy().into_owned();
         let env = model_cache_env(data_dir);
         let get = |key: &str| {
             env.iter()
@@ -386,11 +402,11 @@ mod tests {
         };
         assert_eq!(
             get("HF_HUB_CACHE").as_deref(),
-            Some("/Users/tester/.yappy/models")
+            Some(expected_models.as_str())
         );
         assert_eq!(
             get("HUGGINGFACE_HUB_CACHE").as_deref(),
-            Some("/Users/tester/.yappy/models")
+            Some(expected_models.as_str())
         );
         assert_eq!(get("HF_HUB_DISABLE_TELEMETRY").as_deref(), Some("1"));
         assert_eq!(get("HF_HUB_OFFLINE").as_deref(), Some("1"));
@@ -398,12 +414,12 @@ mod tests {
 
     #[test]
     fn builds_unquiet_warmup_commands() {
+        let warm = Path::new("/tmp/warm.wav").to_string_lossy().into_owned();
+        let tensor = Path::new("/tmp/warm.safetensors")
+            .to_string_lossy()
+            .into_owned();
         assert_eq!(
-            warmup_generate_args(
-                "Hello from Yappy.",
-                "alba",
-                std::path::Path::new("/tmp/warm.wav")
-            ),
+            warmup_generate_args("Hello from Yappy.", "alba", Path::new("/tmp/warm.wav")),
             vec![
                 "generate",
                 "--text",
@@ -415,15 +431,15 @@ mod tests {
                 "--noise-clamp",
                 "1",
                 "--output-path",
-                "/tmp/warm.wav"
+                &warm
             ]
         );
         assert_eq!(
             warmup_export_args(
-                std::path::Path::new("/tmp/warm.wav"),
-                std::path::Path::new("/tmp/warm.safetensors")
+                Path::new("/tmp/warm.wav"),
+                Path::new("/tmp/warm.safetensors")
             ),
-            vec!["export-voice", "/tmp/warm.wav", "/tmp/warm.safetensors"]
+            vec!["export-voice", &warm, &tensor]
         );
     }
 
