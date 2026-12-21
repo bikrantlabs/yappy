@@ -16,6 +16,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import {
+  addRecordedVoice,
   addVoice,
   copyText,
   deleteGeneration,
@@ -174,6 +175,37 @@ describe("Tauri studio bridge", () => {
     const listener = listenMock.mock.calls[0][1] as (event: { payload: typeof status }) => void;
     listener({ payload: { ...status, state: "ready" } });
     expect(handler).toHaveBeenCalledWith({ ...status, state: "ready" });
+  });
+
+  it("sends recorded voice samples as a raw IPC body with name and sample-rate headers", async () => {
+    const samples = new Float32Array([0, 0.5, -0.25]);
+    invokeMock.mockResolvedValueOnce({ id: "voice-rec", name: "Evening host", createdAt: 12 });
+    await expect(addRecordedVoice("Evening host & friends", samples, 48_000)).resolves.toEqual({
+      id: "voice-rec",
+      name: "Evening host",
+      createdAt: 12,
+    });
+    expect(invokeMock).toHaveBeenLastCalledWith(
+      "add_recorded_voice",
+      expect.any(Uint8Array),
+      {
+        headers: {
+          "x-voice-name": encodeURIComponent("Evening host & friends"),
+          "x-sample-rate": "48000",
+        },
+      },
+    );
+    const payload = invokeMock.mock.calls[0][1] as Uint8Array;
+    expect(Array.from(payload)).toEqual(Array.from(new Uint8Array(samples.buffer)));
+    expect(payload.byteLength).toBe(samples.byteLength);
+
+    invokeMock.mockRejectedValueOnce({
+      code: "invalid_input",
+      message: "Record at least half a second of audio.",
+    });
+    await expect(addRecordedVoice("Short", samples, 48_000)).rejects.toThrow(
+      "Record at least half a second of audio.",
+    );
   });
 
   it("normalizes command errors into readable Error messages", async () => {

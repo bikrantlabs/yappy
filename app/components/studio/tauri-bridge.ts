@@ -118,6 +118,24 @@ export async function addVoice(name: string, sourcePath: string): Promise<Voice>
   return invokeCommand<Voice>("add_voice", { name, sourcePath });
 }
 
+export async function addRecordedVoice(
+  name: string,
+  samples: Float32Array,
+  sampleRate: number,
+): Promise<Voice> {
+  try {
+    const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+    return await invoke<Voice>("add_recorded_voice", bytes, {
+      headers: {
+        "x-voice-name": encodeURIComponent(name),
+        "x-sample-rate": String(sampleRate),
+      },
+    });
+  } catch (error) {
+    throw toError(error);
+  }
+}
+
 export async function deleteVoice(id: string): Promise<void> {
   await invokeCommand("delete_voice", { id });
 }
