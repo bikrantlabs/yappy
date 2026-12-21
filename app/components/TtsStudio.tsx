@@ -13,7 +13,8 @@ import { ModelSplash } from "./studio/ModelSplash";
 import { PawPrint } from "./studio/PetDecor";
 import { StudioFeedback } from "./studio/StudioFeedback";
 import { StudioHeader } from "./studio/StudioHeader";
-import { addVoice, deleteGeneration, deleteVoice, generateSpeech, getModelStatus, isTauri, listGenerations, listVoices, listenModelProgress, openLogsFolder, pickVoiceFile, prepareModel, saveGeneration } from "./studio/tauri-bridge";
+import type { RecordedAudio } from "./studio/recorder";
+import { addRecordedVoice, addVoice, deleteGeneration, deleteVoice, generateSpeech, getModelStatus, isTauri, listGenerations, listVoices, listenModelProgress, openLogsFolder, pickVoiceFile, prepareModel, saveGeneration } from "./studio/tauri-bridge";
 import type { ModelStatus } from "./studio/tauri-bridge";
 import type { Generation, PresetVoice, Voice } from "./studio/types";
 import { VoiceLibrary } from "./studio/VoiceLibrary";
@@ -222,6 +223,27 @@ export default function TtsStudio() {
     }
   }
 
+  async function handleSaveRecording(name: string, audio: RecordedAudio): Promise<string | null> {
+    setError("");
+    setNotice("");
+    setIsUploading(true);
+    try {
+      const voice = await addRecordedVoice(name, audio.samples, audio.sampleRate);
+      await refreshLibrary();
+      setSelectedVoiceId(voice.id);
+      setVoiceName("");
+      setVoicePath(null);
+      setNotice(`Saved “${voice.name}” to the kennel.`);
+      return null;
+    } catch (requestError) {
+      const message = requestError instanceof Error ? requestError.message : "Could not save this voice.";
+      setError(message);
+      return message;
+    } finally {
+      setIsUploading(false);
+    }
+  }
+
   async function handleGenerateSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -375,6 +397,7 @@ export default function TtsStudio() {
               onVoiceNameChange={setVoiceName}
               onPickVoiceFile={handlePickVoiceFile}
               onSubmit={handleUpload}
+              onSubmitRecording={handleSaveRecording}
               onDeleteVoice={handleDeleteVoice}
               onPreviewError={(message) => { setNotice(""); setError(message); }}
             />
