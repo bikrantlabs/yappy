@@ -52,6 +52,10 @@
     "resources": {
       "../bin/pocket-tts": "bin/pocket-tts"
     },
+    "macOS": {
+      "infoPlist": "Info.plist",
+      "entitlements": "Entitlements.plist"
+    },
     "copyright": "\u00a9 2026 Bikrant",
     "publisher": "Bikrant"
   }

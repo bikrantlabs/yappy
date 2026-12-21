@@ -137,6 +137,12 @@ pub fn run() {
                     handle_external_url(&url);
                     tauri::webview::NewWindowResponse::Deny
                 })
+                .on_permission_request(|_, kind| match kind {
+                    tauri::webview::PermissionKind::Microphone => {
+                        tauri::webview::PermissionResponse::Allow
+                    }
+                    _ => tauri::webview::PermissionResponse::Default,
+                })
                 .build()?;
             Ok(())
         })
