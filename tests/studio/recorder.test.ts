@@ -4,7 +4,10 @@ import {
   concatFloat32Chunks,
   encodeWavPreview,
   formatDuration,
+  MAX_RECORDING_SECONDS,
   microphoneErrorMessage,
+  MIN_RECORDING_SECONDS,
+  waveformBars,
 } from "../../app/components/studio/recorder";
 
 describe("voice recorder helpers", () => {
@@ -55,6 +58,23 @@ describe("voice recorder helpers", () => {
     expect(formatDuration(119_999)).toBe("1:59");
     expect(formatDuration(120_000)).toBe("2:00");
     expect(formatDuration(-100)).toBe("0:00");
+  });
+
+  it("uses a 10 second minimum and 1 minute maximum recording length", () => {
+    expect(MIN_RECORDING_SECONDS).toBe(10);
+    expect(MAX_RECORDING_SECONDS).toBe(60);
+  });
+
+  it("builds normalized waveform bars from recorded samples", () => {
+    const samples = new Float32Array([0, 0.25, -0.5, 0.1, 0, 1, -1, 0]);
+    const bars = waveformBars(samples, 4);
+    expect(bars).toHaveLength(4);
+    expect(bars[0]).toBeLessThan(bars[1]);
+    expect(bars[2]).toBe(100);
+    expect(bars[3]).toBe(100);
+    expect(bars.every((height) => height >= 12 && height <= 100)).toBe(true);
+    expect(waveformBars(new Float32Array([]), 3)).toEqual([12, 12, 12]);
+    expect(waveformBars(new Float32Array([Number.NaN, 0]), 2)).toEqual([12, 12]);
   });
 
   it("maps microphone failures to helpful messages", () => {

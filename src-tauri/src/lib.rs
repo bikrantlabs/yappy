@@ -161,6 +161,7 @@ pub fn run() {
             commands::copy_text,
             commands::pick_voice_file,
             commands::open_logs_folder,
+            commands::log_frontend,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

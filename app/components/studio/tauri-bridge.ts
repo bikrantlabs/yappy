@@ -1,6 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import { logClientEvent } from "./client-logger";
 import type { Generation, PresetVoice, Voice } from "./types";
 
 interface GenerationRow {
@@ -73,11 +74,35 @@ function toError(error: unknown): Error {
   return new Error("The request could not be completed.");
 }
 
-async function invokeCommand<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+async function invokeCommand<T>(
+  command: string,
+  args?: Record<string, unknown>,
+  logFields: Record<string, unknown> = {},
+): Promise<T> {
+  const startedAt = Date.now();
+  logClientEvent("info", "frontend_command_started", { ...logFields, command });
   try {
-    return args === undefined ? await invoke<T>(command) : await invoke<T>(command, args);
+    const result = args === undefined ? await invoke<T>(command) : await invoke<T>(command, args);
+    logClientEvent("info", "frontend_command_succeeded", {
+      ...logFields,
+      command,
+      durationMs: Date.now() - startedAt,
+    });
+    return result;
   } catch (error) {
-    throw toError(error);
+    const normalized = toError(error);
+    logClientEvent(
+      "error",
+      "frontend_command_failed",
+      {
+        ...logFields,
+        command,
+        durationMs: Date.now() - startedAt,
+        error: normalized.message,
+      },
+      normalized.message,
+    );
+    throw normalized;
   }
 }
 
@@ -94,7 +119,20 @@ export async function prepareModel(): Promise<ModelStatus> {
 }
 
 export async function listenModelProgress(handler: (status: ModelStatus) => void): Promise<UnlistenFn> {
-  return listen<ModelStatus>("model-progress", (event) => handler(event.payload));
+  try {
+    const unlisten = await listen<ModelStatus>("model-progress", (event) => handler(event.payload));
+    logClientEvent("info", "frontend_event_subscribed", { event: "model-progress" });
+    return unlisten;
+  } catch (error) {
+    const normalized = toError(error);
+    logClientEvent(
+      "error",
+      "frontend_event_subscription_failed",
+      { event: "model-progress", error: normalized.message },
+      normalized.message,
+    );
+    throw normalized;
+  }
 }
 
 export async function openLogsFolder(): Promise<void> {
@@ -115,7 +153,8 @@ export async function pickVoiceFile(): Promise<string | null> {
 }
 
 export async function addVoice(name: string, sourcePath: string): Promise<Voice> {
-  return invokeCommand<Voice>("add_voice", { name, sourcePath });
+  const sourceFile = sourcePath.split(/[\\/]/).pop() ?? sourcePath;
+  return invokeCommand<Voice>("add_voice", { name, sourcePath }, { voiceName: name.trim(), sourceFile });
 }
 
 export async function addRecordedVoice(
@@ -123,45 +162,76 @@ export async function addRecordedVoice(
   samples: Float32Array,
   sampleRate: number,
 ): Promise<Voice> {
+  const startedAt = Date.now();
+  const logFields = { voiceName: name.trim(), sampleRate, sampleCount: samples.length };
+  logClientEvent("info", "frontend_command_started", { ...logFields, command: "add_recorded_voice" });
   try {
     const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
-    return await invoke<Voice>("add_recorded_voice", bytes, {
+    const voice = await invoke<Voice>("add_recorded_voice", bytes, {
       headers: {
         "x-voice-name": encodeURIComponent(name),
         "x-sample-rate": String(sampleRate),
       },
     });
+    logClientEvent("info", "frontend_command_succeeded", {
+      ...logFields,
+      command: "add_recorded_voice",
+      durationMs: Date.now() - startedAt,
+      voiceId: voice.id,
+    });
+    return voice;
   } catch (error) {
-    throw toError(error);
+    const normalized = toError(error);
+    logClientEvent(
+      "error",
+      "frontend_command_failed",
+      {
+        ...logFields,
+        command: "add_recorded_voice",
+        durationMs: Date.now() - startedAt,
+        error: normalized.message,
+      },
+      normalized.message,
+    );
+    throw normalized;
   }
 }
 
 export async function deleteVoice(id: string): Promise<void> {
-  await invokeCommand("delete_voice", { id });
+  await invokeCommand("delete_voice", { id }, { voiceId: id });
 }
 
 export async function previewVoice(voiceId: string): Promise<PreviewResult> {
-  return invokeCommand<PreviewResult>("preview_voice", { voiceId });
+  return invokeCommand<PreviewResult>("preview_voice", { voiceId }, { voiceId });
 }
 
 export async function generateSpeech(input: GenerateSpeechInput): Promise<Generation> {
-  const row = await invokeCommand<GenerationRow>("generate", {
-    text: input.text,
-    voiceId: input.voiceId,
-    temperature: input.temperature ?? null,
-    noiseClamp: input.noiseClamp ?? null,
-  });
+  const row = await invokeCommand<GenerationRow>(
+    "generate",
+    {
+      text: input.text,
+      voiceId: input.voiceId,
+      temperature: input.temperature ?? null,
+      noiseClamp: input.noiseClamp ?? null,
+    },
+    {
+      voiceId: input.voiceId,
+      textLength: input.text.length,
+      temperature: input.temperature ?? null,
+      noiseClamp: input.noiseClamp ?? null,
+    },
+  );
   return toGeneration(row);
 }
 
 export async function deleteGeneration(id: string): Promise<void> {
-  await invokeCommand("delete_generation", { id });
+  await invokeCommand("delete_generation", { id }, { generationId: id });
 }
 
 export async function saveGeneration(id: string): Promise<string | null> {
-  return invokeCommand<string | null>("save_generation", { id });
+  return invokeCommand<string | null>("save_generation", { id }, { generationId: id });
 }
 
 export async function copyText(text: string): Promise<void> {
-  await invokeCommand("copy_text", { text });
+  await invokeCommand("copy_text", { text }, { textLength: text.length });
 }

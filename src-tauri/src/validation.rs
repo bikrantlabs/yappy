@@ -6,8 +6,8 @@ use crate::error::AppError;
 pub const MAX_UPLOAD_BYTES: u64 = 25 * 1024 * 1024;
 pub const MAX_VOICE_NAME_LENGTH: usize = 80;
 pub const MAX_TEXT_LENGTH: usize = 50_000;
-pub const MIN_RECORDING_SECONDS: f64 = 0.5;
-pub const MAX_RECORDING_SECONDS: u32 = 120;
+pub const MIN_RECORDING_SECONDS: f64 = 10.0;
+pub const MAX_RECORDING_SECONDS: u32 = 60;
 
 pub const TEMPERATURE_MIN: f64 = 0.0;
 pub const TEMPERATURE_MAX: f64 = 2.0;
@@ -50,12 +50,12 @@ pub fn validate_recording(sample_rate: u32, sample_count: usize) -> Result<(), A
     let duration_seconds = sample_count as f64 / sample_rate as f64;
     if duration_seconds < MIN_RECORDING_SECONDS {
         return Err(AppError::invalid_input(
-            "Record at least half a second of audio.",
+            "Record at least 10 seconds of audio.",
         ));
     }
     if duration_seconds > MAX_RECORDING_SECONDS as f64 {
         return Err(AppError::invalid_input(
-            "Recordings must be 2 minutes or shorter.",
+            "Recordings must be 1 minute or shorter.",
         ));
     }
     Ok(())
@@ -201,18 +201,18 @@ mod tests {
         let long = "a".repeat(MAX_VOICE_NAME_LENGTH + 1);
         assert!(validate_voice_name(&long).is_err());
 
-        validate_recording(48_000, 24_000).expect("half second");
-        validate_recording(48_000, 48_000 * 120).expect("two minutes");
+        validate_recording(48_000, 48_000 * 10).expect("ten seconds");
+        validate_recording(48_000, 48_000 * 60).expect("one minute");
 
-        let short = validate_recording(48_000, 23_999).expect_err("short");
+        let short = validate_recording(48_000, 48_000 * 10 - 1).expect_err("short");
         assert_eq!(short.code, ErrorCode::InvalidInput);
-        assert_eq!(short.message, "Record at least half a second of audio.");
+        assert_eq!(short.message, "Record at least 10 seconds of audio.");
 
-        let long_recording = validate_recording(48_000, 48_000 * 120 + 1).expect_err("too long");
+        let long_recording = validate_recording(48_000, 48_000 * 60 + 1).expect_err("too long");
         assert_eq!(long_recording.code, ErrorCode::InvalidInput);
         assert_eq!(
             long_recording.message,
-            "Recordings must be 2 minutes or shorter."
+            "Recordings must be 1 minute or shorter."
         );
 
         let bad_rate = validate_recording(1_000, 1_000).expect_err("bad rate");

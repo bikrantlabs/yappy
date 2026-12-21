@@ -184,7 +184,7 @@ app/api/*                                   (removed)
 - [x] Add a `VoiceCleanup` stage before saving (no-op placeholder now; neural cleanup/noise suppression is a later step).
 - [x] Uploaded files that fail to decode/normalize still save as before and skip cleanup.
 - [x] Tests for decoding (WAV/MP3), resampling, WAV encoding, validation, cleanup stage, service pipeline, raw IPC command, and frontend bridge/recorder helpers.
-- [ ] Verify microphone permission and recording manually on macOS; Windows microphone permission remains pending until tested on Windows.
+- [x] Verify microphone permission and recording manually on macOS; Windows microphone permission remains pending until tested on Windows.
 
 ## Phase 5 — Windows
 

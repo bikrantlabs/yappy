@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -99,19 +100,37 @@ impl TtsService {
             .and_then(|value| value.to_str())
             .unwrap_or("voice");
         let validated = validation::validate_voice_upload(name, file_name, bytes.len() as u64)?;
+        logger::info(
+            "voice_upload_received",
+            None,
+            &[
+                ("voiceName", json!(validated.name)),
+                ("extension", json!(validated.extension)),
+                ("bytes", json!(bytes.len())),
+            ],
+        );
 
         let normalized = audio::decode_bytes(&bytes, &validated.extension)
             .and_then(|decoded| audio::normalize(decoded.samples, decoded.sample_rate));
         let (source_file_name, source_bytes) = match normalized {
             Ok(mut samples) => {
                 self.run_cleanup(&mut samples);
+                logger::info(
+                    "voice_normalized",
+                    None,
+                    &[
+                        ("source", json!("upload")),
+                        ("sampleRate", json!(audio::TARGET_SAMPLE_RATE)),
+                        ("sampleCount", json!(samples.len())),
+                    ],
+                );
                 match audio::encode_wav_48k_mono(&samples) {
                     Ok(wav_bytes) => ("source.wav".to_string(), wav_bytes),
                     Err(error) => {
                         logger::warn(
                             "voice_normalization_skipped",
                             Some(&error.to_string()),
-                            &[("reason", serde_json::json!("encode_failed"))],
+                            &[("reason", json!("encode_failed"))],
                         );
                         (format!("source.{}", validated.extension), bytes.to_vec())
                     }
@@ -121,7 +140,7 @@ impl TtsService {
                 logger::warn(
                     "voice_normalization_skipped",
                     Some(&error.to_string()),
-                    &[("reason", serde_json::json!("decode_failed"))],
+                    &[("reason", json!("decode_failed"))],
                 );
                 (format!("source.{}", validated.extension), bytes.to_vec())
             }
@@ -143,22 +162,45 @@ impl TtsService {
             ));
         }
         validation::validate_recording(sample_rate, samples.len())?;
+        logger::info(
+            "voice_recording_received",
+            None,
+            &[
+                ("voiceName", json!(name)),
+                ("sampleRate", json!(sample_rate)),
+                ("sampleCount", json!(samples.len())),
+            ],
+        );
 
         let mut normalized = audio::resample_mono(samples, sample_rate, audio::TARGET_SAMPLE_RATE)
             .map_err(|error| AppError::invalid_input(error.to_string()))?;
         self.run_cleanup(&mut normalized);
+        logger::info(
+            "voice_normalized",
+            None,
+            &[
+                ("source", json!("recording")),
+                ("sampleRate", json!(audio::TARGET_SAMPLE_RATE)),
+                ("sampleCount", json!(normalized.len())),
+            ],
+        );
         let wav_bytes = audio::encode_wav_48k_mono(&normalized)
             .map_err(|error| AppError::internal(error.to_string()))?;
         self.store_voice(&name, "source.wav", &wav_bytes)
     }
 
     fn run_cleanup(&self, samples: &mut Vec<f32>) {
-        if let Err(detail) = self.cleanup.cleanup(samples) {
-            logger::warn(
+        match self.cleanup.cleanup(samples) {
+            Ok(()) => logger::info(
+                "voice_cleanup_completed",
+                None,
+                &[("sampleCount", json!(samples.len()))],
+            ),
+            Err(detail) => logger::warn(
                 "voice_cleanup_skipped",
                 Some(&detail),
-                &[("reason", serde_json::json!("cleanup_failed"))],
-            );
+                &[("reason", json!("cleanup_failed"))],
+            ),
         }
     }
 
@@ -207,6 +249,15 @@ impl TtsService {
             };
             let connection = db::open(&self.data_dir)?;
             db::insert_voice(&connection, &record)?;
+            logger::info(
+                "voice_stored",
+                None,
+                &[
+                    ("voiceId", json!(id)),
+                    ("sourceFile", json!(source_file_name)),
+                    ("bytes", json!(source_bytes.len())),
+                ],
+            );
             Ok(VoiceDto {
                 id,
                 name: name.to_string(),
@@ -834,7 +885,7 @@ mod tests {
     #[test]
     fn add_recorded_voice_normalizes_and_saves() {
         let (data, service, calls) = make_service();
-        let samples = sine_samples(24_000, 0.5, 220.0);
+        let samples = sine_samples(24_000, 10.0, 220.0);
 
         let voice = service
             .add_recorded_voice("  Recorded host  ", &samples, 24_000)
@@ -854,7 +905,7 @@ mod tests {
             .samples::<i16>()
             .map(|s| s.expect("sample"))
             .collect();
-        assert!((saved.len() as i64 - 24_000).abs() <= 2);
+        assert!((saved.len() as i64 - 480_000).abs() <= 2);
         assert!(saved.iter().any(|sample| sample.unsigned_abs() > 1_000));
 
         let recorded = calls.lock().expect("calls lock");
@@ -867,7 +918,7 @@ mod tests {
     #[test]
     fn add_recorded_voice_validates_name_length_and_sample_bounds() {
         let (data, service, calls) = make_service();
-        let valid = sine_samples(24_000, 0.5, 220.0);
+        let valid = sine_samples(24_000, 10.0, 220.0);
 
         let empty_name = service
             .add_recorded_voice("   ", &valid, 24_000)
@@ -879,17 +930,17 @@ mod tests {
         );
 
         let too_short = service
-            .add_recorded_voice("Short", &valid[..11_999], 24_000)
+            .add_recorded_voice("Short", &valid[..239_999], 24_000)
             .expect_err("short");
         assert_eq!(too_short.code, ErrorCode::InvalidInput);
-        assert_eq!(too_short.message, "Record at least half a second of audio.");
+        assert_eq!(too_short.message, "Record at least 10 seconds of audio.");
 
-        let too_long_samples = vec![0.0_f32; 8_000 * 120 + 1];
+        let too_long_samples = vec![0.0_f32; 8_000 * 60 + 1];
         let too_long = service
             .add_recorded_voice("Long", &too_long_samples, 8_000)
             .expect_err("long");
         assert_eq!(too_long.code, ErrorCode::InvalidInput);
-        assert_eq!(too_long.message, "Recordings must be 2 minutes or shorter.");
+        assert_eq!(too_long.message, "Recordings must be 1 minute or shorter.");
 
         let bad_rate = service
             .add_recorded_voice("Rate", &valid, 1_000)

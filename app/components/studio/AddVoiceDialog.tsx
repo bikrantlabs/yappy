@@ -3,9 +3,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { SubmitEvent } from "react";
-import { useEffect, useRef, useState } from "react";
-import { concatFloat32Chunks, encodeWavPreview, formatDuration, MAX_RECORDING_SECONDS, microphoneErrorMessage, MIN_RECORDING_SECONDS } from "./recorder";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { logClientEvent } from "./client-logger";
+import { concatFloat32Chunks, encodeWavPreview, formatDuration, MAX_RECORDING_SECONDS, microphoneErrorMessage, MIN_RECORDING_SECONDS, waveformBars } from "./recorder";
 import type { RecordedAudio } from "./recorder";
+import { WaveformPlayer } from "./WaveformPlayer";
 
 type AddMode = "upload" | "record";
 type RecordingState = "idle" | "requesting" | "recording" | "recorded";
@@ -41,6 +43,7 @@ export function AddVoiceDialog({
   const [elapsedMs, setElapsedMs] = useState(0);
   const [recorded, setRecorded] = useState<RecordedAudio | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const previewBars = useMemo(() => (recorded ? waveformBars(recorded.samples) : []), [recorded]);
 
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -110,7 +113,7 @@ export function AddVoiceDialog({
     setRecordingError("");
   }
 
-  function finishRecording() {
+  function finishRecording(autoStopped = false) {
     if (!recordingRef.current) return;
     const sampleRate = sampleRateRef.current;
     stopCapture();
@@ -120,12 +123,23 @@ export function AddVoiceDialog({
     const samples = allSamples.length > maxSamples ? allSamples.subarray(0, maxSamples) : allSamples;
     const durationMs = (samples.length / sampleRate) * 1000;
     if (samples.length === 0 || durationMs < MIN_RECORDING_SECONDS * 1000) {
+      logClientEvent(
+        "warn",
+        "recording_too_short",
+        { durationMs: Math.round(durationMs), minimumSeconds: MIN_RECORDING_SECONDS, autoStopped },
+        "Recording was shorter than the minimum length.",
+      );
       clearPreview();
       setRecordingState("idle");
       setElapsedMs(0);
-      setRecordingError("Record at least half a second of audio.");
+      setRecordingError(`Record at least ${MIN_RECORDING_SECONDS} seconds of audio.`);
       return;
     }
+    logClientEvent(
+      "info",
+      autoStopped ? "recording_auto_stopped" : "recording_stopped",
+      { durationMs: Math.round(durationMs), sampleRate, sampleCount: samples.length },
+    );
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     const url = URL.createObjectURL(encodeWavPreview(samples, sampleRate));
     previewUrlRef.current = url;
@@ -150,9 +164,11 @@ export function AddVoiceDialog({
       requestingRef.current = false;
       setRecordingState("idle");
       setRecordingError("Recording is not supported in this environment.");
+      logClientEvent("error", "recording_unsupported", { reason: "media_devices_unavailable" });
       return;
     }
 
+    logClientEvent("info", "microphone_permission_requested");
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -165,6 +181,11 @@ export function AddVoiceDialog({
       });
     } catch (error) {
       requestingRef.current = false;
+      const errorName =
+        error && typeof error === "object" && "name" in error
+          ? String((error as { name?: unknown }).name)
+          : "unknown";
+      logClientEvent("warn", "microphone_permission_failed", { errorName }, microphoneErrorMessage(error));
       if (token === captureTokenRef.current) {
         setRecordingState("idle");
         setRecordingError(microphoneErrorMessage(error));
@@ -178,6 +199,7 @@ export function AddVoiceDialog({
     }
     requestingRef.current = false;
     streamRef.current = stream;
+    logClientEvent("info", "microphone_permission_granted");
 
     try {
       const AudioContextConstructor =
@@ -215,17 +237,24 @@ export function AddVoiceDialog({
       startedAtRef.current = Date.now();
       setElapsedMs(0);
       setRecordingState("recording");
+      logClientEvent("info", "recording_started", { sampleRate: sampleRateRef.current });
       timerRef.current = window.setInterval(() => {
         if (!recordingRef.current) return;
         const elapsed = Date.now() - startedAtRef.current;
         if (elapsed >= MAX_RECORDING_SECONDS * 1000) {
-          finishRecording();
+          finishRecording(true);
           return;
         }
         setElapsedMs(elapsed);
       }, 100);
     } catch (error) {
       stopCapture();
+      logClientEvent(
+        "error",
+        "recording_start_failed",
+        { errorName: error instanceof Error ? error.name : "unknown" },
+        microphoneErrorMessage(error),
+      );
       if (token === captureTokenRef.current) {
         setRecordingState("idle");
         setRecordingError(microphoneErrorMessage(error));
@@ -236,6 +265,7 @@ export function AddVoiceDialog({
   function handleModeChange(nextMode: AddMode) {
     if (mode === nextMode) return;
     if (isUploading || recordingState === "requesting" || recordingState === "recording") return;
+    logClientEvent("info", "add_voice_mode_changed", { mode: nextMode });
     setMode(nextMode);
     setSubmitError("");
     setRecordingError("");
@@ -250,6 +280,9 @@ export function AddVoiceDialog({
       resetRecording();
       setSubmitError("");
       setMode("upload");
+      logClientEvent("info", "add_voice_dialog_closed");
+    } else {
+      logClientEvent("info", "add_voice_dialog_opened");
     }
     setIsOpen(open);
   }
@@ -260,11 +293,21 @@ export function AddVoiceDialog({
     setRecordingError("");
     if (mode === "record") {
       if (!recorded || recordingState !== "recorded") return;
+      logClientEvent(
+        "info",
+        "recording_save_requested",
+        { voiceName: voiceName.trim(), durationMs: Math.round(recorded.durationMs), sampleRate: recorded.sampleRate },
+      );
       const errorMessage = await onSubmitRecording(voiceName, recorded);
       if (errorMessage) {
         setSubmitError(errorMessage);
         return;
       }
+      logClientEvent(
+        "info",
+        "recording_saved",
+        { voiceName: voiceName.trim(), durationMs: Math.round(recorded.durationMs) },
+      );
       resetRecording();
       setMode("upload");
       setIsOpen(false);
@@ -385,7 +428,7 @@ export function AddVoiceDialog({
                     </div>
                     <Button
                       type="button"
-                      onClick={finishRecording}
+                      onClick={() => finishRecording(false)}
                       className="h-10 gap-1.5 rounded-[12px] border-2 border-[#a33a2b] bg-coral px-3.5 text-[13px] font-bold text-white hover:bg-coral/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     >
                       <Stop size={14} weight="fill" aria-hidden="true" />
@@ -413,7 +456,10 @@ export function AddVoiceDialog({
                         </button>
                         <button
                           type="button"
-                          onClick={resetRecording}
+                          onClick={() => {
+                            logClientEvent("info", "recording_discarded");
+                            resetRecording();
+                          }}
                           disabled={isUploading}
                           className="grid size-8 place-items-center rounded-full border-2 border-border bg-background text-muted-foreground transition-colors hover:border-coral hover:bg-coral/10 hover:text-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                           aria-label="Discard recording"
@@ -423,11 +469,11 @@ export function AddVoiceDialog({
                         </button>
                       </div>
                     </div>
-                    <audio controls src={previewUrl} className="h-10 w-full" />
+                    <WaveformPlayer src={previewUrl} bars={previewBars} durationMs={recorded.durationMs} label="Recorded voice" />
                   </div>
                 ) : null}
               </div>
-              <p className="m-0 text-[13px] leading-5 text-muted-foreground">Recordings are normalized to 48 kHz WAV before saving. Up to 2 minutes.</p>
+              <p className="m-0 text-[13px] leading-5 text-muted-foreground">Minimum: {MIN_RECORDING_SECONDS} seconds · Maximum: 1 minute.</p>
             </div>
           )}
           {isUploading ? (

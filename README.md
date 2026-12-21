@@ -38,7 +38,7 @@ After setup, the models are cached locally and later launches open straight to t
 ## Using Yappy
 
 - **Generate speech:** type some text, pick a voice, and press **Generate**. Built-in voices work immediately.
-- **Add a voice:** choose **Add voice**, then upload a WAV or MP3 reference sample (up to 25 MB) or record with your microphone (up to 2 minutes). Recordings and readable uploads are normalized to mono 48 kHz WAV before saving. Cloned voices are saved locally and ready to use.
+- **Add a voice:** choose **Add voice**, then upload a WAV or MP3 reference sample (up to 25 MB) or record with your microphone (10 seconds to 1 minute). Cloned voices are saved locally and ready to use.
   - On macOS, Yappy asks for microphone access the first time you record; allow it in **System Settings → Privacy & Security → Microphone** if needed. On Windows, allow microphone access in **Settings → Privacy & security → Microphone** for desktop apps.
 - **Preview:** play a short sample of any voice before generating.
 - **Recent renders:** generated audio is saved locally and listed in the history drawer. Delete renders you no longer need.

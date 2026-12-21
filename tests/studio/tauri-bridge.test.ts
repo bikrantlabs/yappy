@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invokeMock, convertFileSrcMock, listenMock } = vi.hoisted(() => ({
+const { invokeMock, convertFileSrcMock, listenMock, logClientEventMock } = vi.hoisted(() => ({
   invokeMock: vi.fn(),
   convertFileSrcMock: vi.fn((path: string) => `asset://${path}`),
   listenMock: vi.fn(),
+  logClientEventMock: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -13,6 +14,10 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 vi.mock("@tauri-apps/api/event", () => ({
   listen: listenMock,
+}));
+
+vi.mock("../../app/components/studio/client-logger", () => ({
+  logClientEvent: logClientEventMock,
 }));
 
 import {
@@ -38,6 +43,7 @@ beforeEach(() => {
   invokeMock.mockReset();
   convertFileSrcMock.mockClear();
   listenMock.mockReset();
+  logClientEventMock.mockReset();
   vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
 });
 
@@ -201,10 +207,16 @@ describe("Tauri studio bridge", () => {
 
     invokeMock.mockRejectedValueOnce({
       code: "invalid_input",
-      message: "Record at least half a second of audio.",
+      message: "Record at least 10 seconds of audio.",
     });
     await expect(addRecordedVoice("Short", samples, 48_000)).rejects.toThrow(
-      "Record at least half a second of audio.",
+      "Record at least 10 seconds of audio.",
+    );
+    expect(logClientEventMock).toHaveBeenCalledWith(
+      "error",
+      "frontend_command_failed",
+      expect.objectContaining({ command: "add_recorded_voice", error: "Record at least 10 seconds of audio." }),
+      "Record at least 10 seconds of audio.",
     );
   });
 

@@ -1,5 +1,5 @@
-export const MAX_RECORDING_SECONDS = 120;
-export const MIN_RECORDING_SECONDS = 0.5;
+export const MAX_RECORDING_SECONDS = 60;
+export const MIN_RECORDING_SECONDS = 10;
 
 export interface RecordedAudio {
   samples: Float32Array;
@@ -49,6 +49,32 @@ export function encodeWavPreview(samples: Float32Array, sampleRate: number): Blo
     view.setInt16(44 + index * bytesPerSample, Math.round(clamped * 32767), true);
   }
   return new Blob([buffer], { type: "audio/wav" });
+}
+
+export function waveformBars(samples: Float32Array, barCount = 44): number[] {
+  const count = Math.max(1, Math.floor(barCount));
+  if (samples.length === 0) {
+    return Array.from({ length: count }, () => 12);
+  }
+
+  const peaks = new Array<number>(count).fill(0);
+  const step = samples.length / count;
+  for (let bar = 0; bar < count; bar += 1) {
+    const start = Math.floor(bar * step);
+    const end = Math.min(samples.length, Math.max(start + 1, Math.floor((bar + 1) * step)));
+    let peak = 0;
+    for (let index = start; index < end; index += 1) {
+      const value = samples[index];
+      if (!Number.isFinite(value)) continue;
+      const amplitude = Math.abs(value);
+      if (amplitude > peak) peak = amplitude;
+    }
+    peaks[bar] = peak;
+  }
+
+  const maxPeak = Math.max(...peaks);
+  const normalizer = maxPeak > 0 ? maxPeak : 1;
+  return peaks.map((peak) => Math.round(12 + Math.min(1, Math.max(0, peak / normalizer)) * 88));
 }
 
 export function formatDuration(durationMs: number): string {

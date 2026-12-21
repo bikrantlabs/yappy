@@ -50,6 +50,17 @@ describe("Yappy lightweight brand contract", () => {
     expect(css).toContain("--primary: #5fcbd3");
     expect(css).toContain("--background: #1a1210");
     expect(css).toContain(".paw-backdrop");
+    expect(css).toContain("scrollbar-gutter: stable both-edges");
+  });
+
+  it("blurs the Add Voice dialog backdrop and uses a custom waveform player", async () => {
+    const dialog = await readFile(new URL("../components/ui/dialog.tsx", import.meta.url), "utf8");
+    const addVoiceDialog = await source("studio/AddVoiceDialog.tsx");
+    expect(dialog).toContain("backdrop-blur");
+    expect(addVoiceDialog).toContain("WaveformPlayer");
+    expect(addVoiceDialog).not.toContain("<audio controls");
+    expect(addVoiceDialog).toContain("Minimum: {MIN_RECORDING_SECONDS} seconds · Maximum: 1 minute.");
+    expect(addVoiceDialog).not.toContain("Recordings are normalized to 48 kHz WAV before saving.");
   });
 
   it("uses a paw-print page backdrop and larger pointer-following mascot", async () => {

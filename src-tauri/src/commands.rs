@@ -58,33 +58,102 @@ fn report_failure(event: &str, error: AppError) -> AppError {
     error
 }
 
+fn truncate_log_text(value: &str, max_chars: usize) -> String {
+    if value.chars().count() <= max_chars {
+        return value.to_string();
+    }
+    let mut truncated: String = value.chars().take(max_chars).collect();
+    truncated.push('…');
+    truncated
+}
+
+#[tauri::command]
+pub fn log_frontend(
+    level: String,
+    event: String,
+    message: Option<String>,
+    fields: Option<Value>,
+) -> Result<(), AppError> {
+    let parsed_level = logger::LogLevel::parse(&level)
+        .ok_or_else(|| AppError::invalid_input("Unknown log level."))?;
+    let event = event.trim();
+    if event.is_empty() || event.chars().count() > 120 {
+        return Err(AppError::invalid_input(
+            "Log events must be between 1 and 120 characters.",
+        ));
+    }
+    let message = message.map(|value| truncate_log_text(&value, 2000));
+    let mut entries: Vec<(String, Value)> = Vec::new();
+    if let Some(Value::Object(map)) = fields {
+        for (key, value) in map.into_iter().take(32) {
+            if key.is_empty()
+                || key.chars().count() > 80
+                || matches!(
+                    key.as_str(),
+                    "level" | "time" | "timestamp" | "event" | "msg"
+                )
+            {
+                continue;
+            }
+            entries.push((key, value));
+        }
+    }
+    let borrowed: Vec<(&str, Value)> = entries
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.clone()))
+        .collect();
+    if let Some(logger) = logger::global() {
+        logger.log(parsed_level, event, message.as_deref(), &borrowed);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn list_voices() -> Result<VoiceListDto, AppError> {
     let connection = db::open(&paths::data_dir())
         .map_err(|error| report_failure("voices_list_failed", error))?;
     let voices = db::list_voices(&connection)
         .map_err(|error| report_failure("voices_list_failed", error))?;
-    Ok(VoiceListDto {
-        voices,
-        presets: presets::presets(),
-    })
+    let presets = presets::presets();
+    logger::info(
+        "voices_listed",
+        None,
+        &[
+            ("voices", json!(voices.len())),
+            ("presets", json!(presets.len())),
+        ],
+    );
+    Ok(VoiceListDto { voices, presets })
 }
 
 #[tauri::command]
 pub fn list_generations() -> Result<Vec<db::GenerationDto>, AppError> {
     let connection = db::open(&paths::data_dir())
         .map_err(|error| report_failure("generations_list_failed", error))?;
-    db::list_generations(&connection)
-        .map_err(|error| report_failure("generations_list_failed", error))
+    let generations = db::list_generations(&connection)
+        .map_err(|error| report_failure("generations_list_failed", error))?;
+    logger::info(
+        "generations_listed",
+        None,
+        &[("count", json!(generations.len()))],
+    );
+    Ok(generations)
 }
 
 #[tauri::command]
 pub fn get_model_status(state: tauri::State<'_, TtsRuntime>) -> ModelStatus {
-    state.models.refresh_status()
+    let status = state.models.refresh_status();
+    logger::info(
+        "model_status_checked",
+        None,
+        &[("state", json!(status.state))],
+    );
+    status
 }
 
 #[tauri::command]
 pub fn prepare_model(state: tauri::State<'_, TtsRuntime>) -> ModelStatus {
+    logger::info("model_prepare_requested", None, &[]);
     state.models.prepare()
 }
 
@@ -94,6 +163,20 @@ pub fn add_voice(
     name: String,
     source_path: String,
 ) -> Result<db::VoiceDto, AppError> {
+    logger::info(
+        "voice_upload_requested",
+        None,
+        &[
+            ("voiceName", json!(name.trim())),
+            (
+                "fileName",
+                json!(Path::new(&source_path)
+                    .file_name()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or_default()),
+            ),
+        ],
+    );
     state
         .ensure_model_ready()
         .map_err(|error| report_failure("model_not_ready", error))?;
@@ -101,7 +184,15 @@ pub fn add_voice(
         .service()
         .add_voice(&name, Path::new(&source_path))
         .map_err(|error| report_failure("api_request_failed", error))?;
-    logger::info("voice_saved", None, &[("voiceId", json!(voice.id))]);
+    logger::info(
+        "voice_saved",
+        None,
+        &[
+            ("voiceId", json!(voice.id)),
+            ("voiceName", json!(voice.name)),
+            ("source", json!("upload")),
+        ],
+    );
     Ok(voice)
 }
 
@@ -121,12 +212,29 @@ pub fn add_recorded_voice(
     };
     let (name, sample_rate) = parse_recording_headers(request.headers())
         .map_err(|error| report_failure("api_request_failed", error))?;
+    logger::info(
+        "voice_recording_requested",
+        None,
+        &[
+            ("voiceName", json!(name.trim())),
+            ("sampleRate", json!(sample_rate)),
+            ("bytes", json!(bytes.len())),
+        ],
+    );
     let samples = audio::samples_from_le_bytes(bytes).map_err(|_| {
         report_failure(
             "api_request_failed",
             AppError::invalid_input("Could not read the recording."),
         )
     })?;
+    logger::info(
+        "voice_recording_decoded",
+        None,
+        &[
+            ("sampleCount", json!(samples.len())),
+            ("sampleRate", json!(sample_rate)),
+        ],
+    );
     let voice = state
         .service()
         .add_recorded_voice(&name, &samples, sample_rate)
@@ -134,13 +242,19 @@ pub fn add_recorded_voice(
     logger::info(
         "voice_saved",
         None,
-        &[("voiceId", json!(voice.id)), ("source", json!("recording"))],
+        &[
+            ("voiceId", json!(voice.id)),
+            ("voiceName", json!(voice.name)),
+            ("source", json!("recording")),
+            ("sampleRate", json!(sample_rate)),
+        ],
     );
     Ok(voice)
 }
 
 #[tauri::command(async)]
 pub fn delete_voice(state: tauri::State<'_, TtsRuntime>, id: String) -> Result<(), AppError> {
+    logger::info("voice_delete_requested", None, &[("voiceId", json!(id))]);
     state
         .service()
         .delete_voice(&id)
@@ -204,6 +318,16 @@ pub fn generate(
     temperature: Option<f64>,
     noise_clamp: Option<f64>,
 ) -> Result<db::GenerationDto, AppError> {
+    logger::info(
+        "audio_generation_requested",
+        None,
+        &[
+            ("voiceId", json!(voice_id)),
+            ("textLength", json!(text.chars().count())),
+            ("temperature", json!(temperature)),
+            ("noiseClamp", json!(noise_clamp)),
+        ],
+    );
     state
         .ensure_model_ready()
         .map_err(|error| report_failure("model_not_ready", error))?;
@@ -262,6 +386,7 @@ pub async fn save_generation(
         .save_file()
         .await
     else {
+        logger::info("audio_save_cancelled", None, &[("generationId", json!(id))]);
         return Ok(None);
     };
     let destination = file.path().to_path_buf();
@@ -274,14 +399,20 @@ pub async fn save_generation(
 
 #[tauri::command(async)]
 pub fn copy_text(text: String) -> Result<(), AppError> {
+    let char_count = text.chars().count();
     copy_to_clipboard(&text)
-        .map_err(|error| report_failure("clipboard_copy_failed", AppError::internal(error)))
+        .map_err(|error| report_failure("clipboard_copy_failed", AppError::internal(error)))?;
+    logger::info("text_copied", None, &[("charCount", json!(char_count))]);
+    Ok(())
 }
 
 #[tauri::command]
 pub fn open_logs_folder() -> Result<(), AppError> {
     let logs = paths::logs_dir(&paths::data_dir());
-    open_target(&logs.to_string_lossy()).map_err(AppError::internal)
+    open_target(&logs.to_string_lossy())
+        .map_err(|error| report_failure("logs_folder_open_failed", AppError::internal(error)))?;
+    logger::info("logs_folder_opened", None, &[]);
+    Ok(())
 }
 
 #[tauri::command]
@@ -291,6 +422,8 @@ pub async fn pick_voice_file() -> Result<Option<String>, AppError> {
         .add_filter("Audio", &["wav", "mp3"])
         .pick_file()
         .await;
+    let picked = file.is_some();
+    logger::info("voice_file_picked", None, &[("picked", json!(picked))]);
     Ok(file.map(|handle| handle.path().to_string_lossy().into_owned()))
 }
 
@@ -455,6 +588,37 @@ mod tests {
         );
         let error = parse_recording_headers(&bad_rate).expect_err("bad rate");
         assert_eq!(error.message, "Could not read the recording.");
+    }
+
+    #[test]
+    fn validates_frontend_log_requests() {
+        let bad_level = log_frontend("verbose".into(), "event".into(), None, None)
+            .expect_err("bad level");
+        assert_eq!(bad_level.message, "Unknown log level.");
+
+        let empty_event = log_frontend("info".into(), "   ".into(), None, None)
+            .expect_err("empty event");
+        assert_eq!(
+            empty_event.message,
+            "Log events must be between 1 and 120 characters."
+        );
+
+        let long_event = log_frontend("info".into(), "a".repeat(121), None, None)
+            .expect_err("long event");
+        assert_eq!(
+            long_event.message,
+            "Log events must be between 1 and 120 characters."
+        );
+
+        log_frontend(
+            "warn".into(),
+            "frontend_test".into(),
+            Some("hello".into()),
+            Some(json!({"command": "list_voices", "level": "error"})),
+        )
+        .expect("valid frontend log");
+        assert_eq!(truncate_log_text("hello", 10), "hello");
+        assert_eq!(truncate_log_text("hello world", 5), "hello…");
     }
 
     #[test]
