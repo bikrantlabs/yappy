@@ -8,17 +8,19 @@ use chrono::Utc;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::audio;
+use crate::cleanup::{NoopVoiceCleanup, VoiceCleanup};
 use crate::db::{self, GenerationDto, GenerationRecord, VoiceDto, VoiceRecord};
 use crate::error::AppError;
-use crate::paths;
 use crate::runner::{self, PocketTtsRunner, SystemRunner};
-use crate::validation;
+use crate::{logger, paths, validation};
 
 pub struct TtsService {
     data_dir: PathBuf,
     cli_path: PathBuf,
     runner: Arc<dyn PocketTtsRunner>,
     timeout: Duration,
+    cleanup: Arc<dyn VoiceCleanup>,
 }
 
 pub struct GenerateInput {
@@ -48,6 +50,7 @@ impl TtsService {
             cli_path,
             runner: Arc::new(SystemRunner),
             timeout: runner::DEFAULT_TTS_TIMEOUT,
+            cleanup: Arc::new(NoopVoiceCleanup),
         }
     }
 
@@ -63,7 +66,14 @@ impl TtsService {
             cli_path,
             runner,
             timeout,
+            cleanup: Arc::new(NoopVoiceCleanup),
         }
+    }
+
+    #[cfg(test)]
+    pub fn with_cleanup(mut self, cleanup: Arc<dyn VoiceCleanup>) -> Self {
+        self.cleanup = cleanup;
+        self
     }
 
     pub fn preview_cache_path(data_dir: &Path, voice_id: &str) -> PathBuf {
@@ -90,6 +100,74 @@ impl TtsService {
             .unwrap_or("voice");
         let validated = validation::validate_voice_upload(name, file_name, bytes.len() as u64)?;
 
+        let normalized = audio::decode_bytes(&bytes, &validated.extension)
+            .and_then(|decoded| audio::normalize(decoded.samples, decoded.sample_rate));
+        let (source_file_name, source_bytes) = match normalized {
+            Ok(mut samples) => {
+                self.run_cleanup(&mut samples);
+                match audio::encode_wav_48k_mono(&samples) {
+                    Ok(wav_bytes) => ("source.wav".to_string(), wav_bytes),
+                    Err(error) => {
+                        logger::warn(
+                            "voice_normalization_skipped",
+                            Some(&error.to_string()),
+                            &[("reason", serde_json::json!("encode_failed"))],
+                        );
+                        (format!("source.{}", validated.extension), bytes.to_vec())
+                    }
+                }
+            }
+            Err(error) => {
+                logger::warn(
+                    "voice_normalization_skipped",
+                    Some(&error.to_string()),
+                    &[("reason", serde_json::json!("decode_failed"))],
+                );
+                (format!("source.{}", validated.extension), bytes.to_vec())
+            }
+        };
+
+        self.store_voice(&validated.name, &source_file_name, &source_bytes)
+    }
+
+    pub fn add_recorded_voice(
+        &self,
+        name: &str,
+        samples: &[f32],
+        sample_rate: u32,
+    ) -> Result<VoiceDto, AppError> {
+        let name = validation::validate_voice_name(name)?;
+        if samples.iter().any(|sample| !sample.is_finite()) {
+            return Err(AppError::invalid_input(
+                "The recording contained invalid audio samples.",
+            ));
+        }
+        validation::validate_recording(sample_rate, samples.len())?;
+
+        let mut normalized = audio::resample_mono(samples, sample_rate, audio::TARGET_SAMPLE_RATE)
+            .map_err(|error| AppError::invalid_input(error.to_string()))?;
+        self.run_cleanup(&mut normalized);
+        let wav_bytes = audio::encode_wav_48k_mono(&normalized)
+            .map_err(|error| AppError::internal(error.to_string()))?;
+        self.store_voice(&name, "source.wav", &wav_bytes)
+    }
+
+    fn run_cleanup(&self, samples: &mut Vec<f32>) {
+        if let Err(detail) = self.cleanup.cleanup(samples) {
+            logger::warn(
+                "voice_cleanup_skipped",
+                Some(&detail),
+                &[("reason", serde_json::json!("cleanup_failed"))],
+            );
+        }
+    }
+
+    fn store_voice(
+        &self,
+        name: &str,
+        source_file_name: &str,
+        source_bytes: &[u8],
+    ) -> Result<VoiceDto, AppError> {
         let voices_root = paths::voices_dir(&self.data_dir);
         paths::ensure_storage_dir(&self.data_dir, &voices_root)?;
         let id = Uuid::new_v4().to_string();
@@ -100,8 +178,8 @@ impl TtsService {
                 &voice_dir,
                 "Yappy storage directories cannot be symbolic links.",
             )?;
-            let source_target = voice_dir.join(format!("source.{}", validated.extension));
-            write_new_private_file(&source_target, &bytes)?;
+            let source_target = voice_dir.join(source_file_name);
+            write_new_private_file(&source_target, source_bytes)?;
             let tensor_target = voice_dir.join("voice.safetensors");
             let args = runner::export_voice_args(&source_target, &tensor_target);
             let env = runner::model_cache_env(&self.data_dir);
@@ -122,7 +200,7 @@ impl TtsService {
             let created_at = now_millis();
             let record = VoiceRecord {
                 id: id.clone(),
-                name: validated.name.clone(),
+                name: name.to_string(),
                 source_path: source_target.to_string_lossy().into_owned(),
                 tensor_path: tensor_target.to_string_lossy().into_owned(),
                 created_at,
@@ -131,7 +209,7 @@ impl TtsService {
             db::insert_voice(&connection, &record)?;
             Ok(VoiceDto {
                 id,
-                name: validated.name,
+                name: name.to_string(),
                 created_at,
             })
         })();
@@ -566,6 +644,280 @@ mod tests {
         service
             .add_voice("My reference voice", &source)
             .expect("add voice")
+    }
+
+    fn sine_samples(sample_rate: u32, duration_secs: f32, frequency: f32) -> Vec<f32> {
+        let count = (sample_rate as f32 * duration_secs) as usize;
+        (0..count)
+            .map(|index| {
+                (2.0 * std::f32::consts::PI * frequency * index as f32 / sample_rate as f32).sin()
+                    * 0.5
+            })
+            .collect()
+    }
+
+    fn wav_bytes(samples: &[f32], sample_rate: u32, channels: u16) -> Vec<u8> {
+        let spec = hound::WavSpec {
+            channels,
+            sample_rate,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        {
+            let mut writer = hound::WavWriter::new(&mut cursor, spec).expect("wav writer");
+            for sample in samples {
+                writer
+                    .write_sample((sample.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16)
+                    .expect("write sample");
+            }
+            writer.finalize().expect("finalize");
+        }
+        cursor.into_inner()
+    }
+
+    type CleanupBehavior = Box<dyn Fn(&mut Vec<f32>) -> Result<(), String> + Send + Sync>;
+
+    struct FakeCleanup {
+        calls: Arc<Mutex<usize>>,
+        behavior: CleanupBehavior,
+    }
+
+    impl VoiceCleanup for FakeCleanup {
+        fn cleanup(&self, samples: &mut Vec<f32>) -> Result<(), String> {
+            *self.calls.lock().expect("cleanup calls") += 1;
+            (self.behavior)(samples)
+        }
+    }
+
+    fn fake_cleanup(
+        behavior: impl Fn(&mut Vec<f32>) -> Result<(), String> + Send + Sync + 'static,
+    ) -> (Arc<dyn VoiceCleanup>, Arc<Mutex<usize>>) {
+        let calls = Arc::new(Mutex::new(0usize));
+        let cleanup = Arc::new(FakeCleanup {
+            calls: calls.clone(),
+            behavior: Box::new(behavior),
+        });
+        (cleanup, calls)
+    }
+
+    #[test]
+    fn add_voice_normalizes_valid_wav_to_48k_mono_source() {
+        let data = tempfile::tempdir().expect("data dir");
+        let (runner, calls) = working_runner();
+        let service = TtsService::with_runner(
+            data.path().to_path_buf(),
+            PathBuf::from("/test/pocket-tts"),
+            runner,
+            Duration::from_secs(5),
+        );
+        let (_source_dir, source) = make_source(
+            "clip.wav",
+            &wav_bytes(&sine_samples(24_000, 0.5, 220.0), 24_000, 1),
+        );
+
+        let voice = service.add_voice("Normalized", &source).expect("add voice");
+        let connection = db::open(data.path()).expect("open db");
+        let record = db::find_voice(&connection, &voice.id)
+            .expect("find voice")
+            .expect("voice record");
+        assert!(record.source_path.ends_with("source.wav"));
+        let mut reader = hound::WavReader::open(&record.source_path).expect("read wav");
+        let spec = reader.spec();
+        assert_eq!(spec.channels, 1);
+        assert_eq!(spec.sample_rate, 48_000);
+        assert_eq!(spec.bits_per_sample, 16);
+        assert_eq!(spec.sample_format, hound::SampleFormat::Int);
+        let samples: Vec<i16> = reader
+            .samples::<i16>()
+            .map(|s| s.expect("sample"))
+            .collect();
+        assert!((samples.len() as i64 - 24_000).abs() <= 2);
+        assert!(samples.iter().any(|sample| sample.unsigned_abs() > 1_000));
+        let recorded = calls.lock().expect("calls lock");
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].args[1], record.source_path);
+    }
+
+    #[test]
+    fn add_voice_runs_cleanup_stage_on_normalized_audio() {
+        let data = tempfile::tempdir().expect("data dir");
+        let (runner, _calls) = working_runner();
+        let (cleanup, cleanup_calls) = fake_cleanup(|samples| {
+            samples.fill(0.25);
+            Ok(())
+        });
+        let service = TtsService::with_runner(
+            data.path().to_path_buf(),
+            PathBuf::from("/test/pocket-tts"),
+            runner,
+            Duration::from_secs(5),
+        )
+        .with_cleanup(cleanup);
+        let (_source_dir, source) = make_source(
+            "clip.wav",
+            &wav_bytes(&sine_samples(24_000, 0.5, 220.0), 24_000, 1),
+        );
+
+        let voice = service.add_voice("Cleaned", &source).expect("add voice");
+        assert_eq!(*cleanup_calls.lock().expect("cleanup calls"), 1);
+        let connection = db::open(data.path()).expect("open db");
+        let record = db::find_voice(&connection, &voice.id)
+            .expect("find voice")
+            .expect("voice record");
+        let mut reader = hound::WavReader::open(&record.source_path).expect("read wav");
+        let expected = (0.25 * i16::MAX as f32).round() as i16;
+        let samples: Vec<i16> = reader
+            .samples::<i16>()
+            .map(|s| s.expect("sample"))
+            .collect();
+        assert!(!samples.is_empty());
+        for sample in samples {
+            assert!((sample as i32 - expected as i32).abs() <= 1);
+        }
+    }
+
+    #[test]
+    fn add_voice_falls_back_when_normalization_or_cleanup_fails() {
+        let data = tempfile::tempdir().expect("data dir");
+        let (runner, _calls) = working_runner();
+        let (cleanup, cleanup_calls) = fake_cleanup(|_| Ok(()));
+        let service = TtsService::with_runner(
+            data.path().to_path_buf(),
+            PathBuf::from("/test/pocket-tts"),
+            runner.clone(),
+            Duration::from_secs(5),
+        )
+        .with_cleanup(cleanup);
+        let (_source_dir, source) = make_source("clip.wav", b"not real audio");
+        let voice = service
+            .add_voice("Fallback", &source)
+            .expect("fallback voice");
+        assert_eq!(*cleanup_calls.lock().expect("cleanup calls"), 0);
+        let connection = db::open(data.path()).expect("open db");
+        let record = db::find_voice(&connection, &voice.id)
+            .expect("find voice")
+            .expect("voice record");
+        assert!(record.source_path.ends_with("source.wav"));
+        assert_eq!(
+            fs::read(&record.source_path).expect("source"),
+            b"not real audio"
+        );
+
+        let data = tempfile::tempdir().expect("data dir");
+        let (runner, _calls) = working_runner();
+        let (cleanup, cleanup_calls) = fake_cleanup(|_| Err("model unavailable".to_string()));
+        let service = TtsService::with_runner(
+            data.path().to_path_buf(),
+            PathBuf::from("/test/pocket-tts"),
+            runner,
+            Duration::from_secs(5),
+        )
+        .with_cleanup(cleanup);
+        let (_source_dir, source) = make_source(
+            "clip.wav",
+            &wav_bytes(&sine_samples(24_000, 0.5, 220.0), 24_000, 1),
+        );
+        let voice = service
+            .add_voice("Cleanup failed", &source)
+            .expect("uncleaned voice");
+        assert_eq!(*cleanup_calls.lock().expect("cleanup calls"), 1);
+        let connection = db::open(data.path()).expect("open db");
+        let record = db::find_voice(&connection, &voice.id)
+            .expect("find voice")
+            .expect("voice record");
+        let reader = hound::WavReader::open(&record.source_path).expect("read wav");
+        assert_eq!(reader.spec().sample_rate, 48_000);
+        assert_eq!(reader.spec().channels, 1);
+    }
+
+    #[test]
+    fn add_recorded_voice_normalizes_and_saves() {
+        let (data, service, calls) = make_service();
+        let samples = sine_samples(24_000, 0.5, 220.0);
+
+        let voice = service
+            .add_recorded_voice("  Recorded host  ", &samples, 24_000)
+            .expect("recorded voice");
+        assert_eq!(voice.name, "Recorded host");
+        let connection = db::open(data.path()).expect("open db");
+        let record = db::find_voice(&connection, &voice.id)
+            .expect("find voice")
+            .expect("voice record");
+        assert!(record.source_path.ends_with("source.wav"));
+        let mut reader = hound::WavReader::open(&record.source_path).expect("read wav");
+        let spec = reader.spec();
+        assert_eq!(spec.channels, 1);
+        assert_eq!(spec.sample_rate, 48_000);
+        assert_eq!(spec.bits_per_sample, 16);
+        let saved: Vec<i16> = reader
+            .samples::<i16>()
+            .map(|s| s.expect("sample"))
+            .collect();
+        assert!((saved.len() as i64 - 24_000).abs() <= 2);
+        assert!(saved.iter().any(|sample| sample.unsigned_abs() > 1_000));
+
+        let recorded = calls.lock().expect("calls lock");
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].args[0], "export-voice");
+        assert_eq!(recorded[0].args[1], record.source_path);
+        assert_eq!(db::list_voices(&connection).expect("voices"), vec![voice]);
+    }
+
+    #[test]
+    fn add_recorded_voice_validates_name_length_and_sample_bounds() {
+        let (data, service, calls) = make_service();
+        let valid = sine_samples(24_000, 0.5, 220.0);
+
+        let empty_name = service
+            .add_recorded_voice("   ", &valid, 24_000)
+            .expect_err("empty name");
+        assert_eq!(empty_name.code, ErrorCode::InvalidInput);
+        assert_eq!(
+            empty_name.message,
+            "Voice names must be between 1 and 80 characters."
+        );
+
+        let too_short = service
+            .add_recorded_voice("Short", &valid[..11_999], 24_000)
+            .expect_err("short");
+        assert_eq!(too_short.code, ErrorCode::InvalidInput);
+        assert_eq!(too_short.message, "Record at least half a second of audio.");
+
+        let too_long_samples = vec![0.0_f32; 8_000 * 120 + 1];
+        let too_long = service
+            .add_recorded_voice("Long", &too_long_samples, 8_000)
+            .expect_err("long");
+        assert_eq!(too_long.code, ErrorCode::InvalidInput);
+        assert_eq!(too_long.message, "Recordings must be 2 minutes or shorter.");
+
+        let bad_rate = service
+            .add_recorded_voice("Rate", &valid, 1_000)
+            .expect_err("bad rate");
+        assert_eq!(bad_rate.code, ErrorCode::InvalidInput);
+        assert_eq!(
+            bad_rate.message,
+            "The microphone sample rate is not supported."
+        );
+
+        let mut invalid = valid.clone();
+        invalid[10] = f32::NAN;
+        let nan = service
+            .add_recorded_voice("NaN", &invalid, 24_000)
+            .expect_err("nan");
+        assert_eq!(nan.code, ErrorCode::InvalidInput);
+        assert_eq!(
+            nan.message,
+            "The recording contained invalid audio samples."
+        );
+
+        assert!(calls.lock().expect("calls lock").is_empty());
+        assert_eq!(
+            fs::read_dir(paths::voices_dir(data.path()))
+                .map(|entries| entries.count())
+                .unwrap_or(0),
+            0
+        );
     }
 
     #[test]
