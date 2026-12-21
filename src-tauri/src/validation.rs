@@ -1,10 +1,13 @@
 use std::path::Path;
 
+use crate::audio::{MAX_SAMPLE_RATE, MIN_SAMPLE_RATE};
 use crate::error::AppError;
 
 pub const MAX_UPLOAD_BYTES: u64 = 25 * 1024 * 1024;
 pub const MAX_VOICE_NAME_LENGTH: usize = 80;
 pub const MAX_TEXT_LENGTH: usize = 50_000;
+pub const MIN_RECORDING_SECONDS: f64 = 0.5;
+pub const MAX_RECORDING_SECONDS: u32 = 120;
 
 pub const TEMPERATURE_MIN: f64 = 0.0;
 pub const TEMPERATURE_MAX: f64 = 2.0;
@@ -25,6 +28,37 @@ pub struct ValidatedGeneration {
     pub voice_id: String,
     pub temperature: f64,
     pub noise_clamp: f64,
+}
+
+pub fn validate_voice_name(name: &str) -> Result<String, AppError> {
+    let trimmed_name = name.trim();
+    let name_length = trimmed_name.chars().count();
+    if trimmed_name.is_empty() || name_length > MAX_VOICE_NAME_LENGTH {
+        return Err(AppError::invalid_input(
+            "Voice names must be between 1 and 80 characters.",
+        ));
+    }
+    Ok(trimmed_name.to_string())
+}
+
+pub fn validate_recording(sample_rate: u32, sample_count: usize) -> Result<(), AppError> {
+    if !(MIN_SAMPLE_RATE..=MAX_SAMPLE_RATE).contains(&sample_rate) {
+        return Err(AppError::invalid_input(
+            "The microphone sample rate is not supported.",
+        ));
+    }
+    let duration_seconds = sample_count as f64 / sample_rate as f64;
+    if duration_seconds < MIN_RECORDING_SECONDS {
+        return Err(AppError::invalid_input(
+            "Record at least half a second of audio.",
+        ));
+    }
+    if duration_seconds > MAX_RECORDING_SECONDS as f64 {
+        return Err(AppError::invalid_input(
+            "Recordings must be 2 minutes or shorter.",
+        ));
+    }
+    Ok(())
 }
 
 pub fn validate_voice_upload(
@@ -54,21 +88,14 @@ pub fn validate_voice_upload(
 
     let trimmed_name = name.trim();
     let normalized_name = if trimmed_name.is_empty() {
-        Path::new(file_name)
+        let derived = Path::new(file_name)
             .file_stem()
             .and_then(|value| value.to_str())
-            .unwrap_or_default()
-            .trim()
-            .to_string()
+            .unwrap_or_default();
+        validate_voice_name(derived)?
     } else {
-        trimmed_name.to_string()
+        validate_voice_name(trimmed_name)?
     };
-    let name_length = normalized_name.chars().count();
-    if normalized_name.is_empty() || name_length > MAX_VOICE_NAME_LENGTH {
-        return Err(AppError::invalid_input(
-            "Voice names must be between 1 and 80 characters.",
-        ));
-    }
 
     Ok(ValidatedVoice {
         name: normalized_name,
@@ -157,6 +184,43 @@ mod tests {
         assert_eq!(oversized.code, ErrorCode::UploadTooLarge);
         assert_eq!(oversized.status, 413);
         assert_eq!(oversized.message, "Audio files must be 25 MB or smaller.");
+    }
+
+    #[test]
+    fn validates_recorded_voice_names_and_recording_bounds() {
+        assert_eq!(
+            validate_voice_name("  Evening host  ").expect("name"),
+            "Evening host"
+        );
+        let empty = validate_voice_name("   ").expect_err("empty name");
+        assert_eq!(empty.code, ErrorCode::InvalidInput);
+        assert_eq!(
+            empty.message,
+            "Voice names must be between 1 and 80 characters."
+        );
+        let long = "a".repeat(MAX_VOICE_NAME_LENGTH + 1);
+        assert!(validate_voice_name(&long).is_err());
+
+        validate_recording(48_000, 24_000).expect("half second");
+        validate_recording(48_000, 48_000 * 120).expect("two minutes");
+
+        let short = validate_recording(48_000, 23_999).expect_err("short");
+        assert_eq!(short.code, ErrorCode::InvalidInput);
+        assert_eq!(short.message, "Record at least half a second of audio.");
+
+        let long_recording = validate_recording(48_000, 48_000 * 120 + 1).expect_err("too long");
+        assert_eq!(long_recording.code, ErrorCode::InvalidInput);
+        assert_eq!(
+            long_recording.message,
+            "Recordings must be 2 minutes or shorter."
+        );
+
+        let bad_rate = validate_recording(1_000, 1_000).expect_err("bad rate");
+        assert_eq!(bad_rate.code, ErrorCode::InvalidInput);
+        assert_eq!(
+            bad_rate.message,
+            "The microphone sample rate is not supported."
+        );
     }
 
     #[test]
