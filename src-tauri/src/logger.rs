@@ -111,9 +111,14 @@ fn format_record(
     message: Option<&str>,
     fields: &[(&str, Value)],
 ) -> String {
+    let now = chrono::Utc::now();
     let mut record = serde_json::Map::new();
     record.insert("level".into(), json!(level.as_str()));
-    record.insert("time".into(), json!(chrono::Utc::now().timestamp_millis()));
+    record.insert("time".into(), json!(now.timestamp_millis()));
+    record.insert(
+        "timestamp".into(),
+        json!(now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
+    );
     record.insert("event".into(), json!(event));
     if let Some(message) = message {
         record.insert("msg".into(), json!(message));
@@ -324,6 +329,7 @@ mod tests {
         assert!(output.contains("\"msg\":\"Test log entry\""));
         assert!(output.contains("\"requestId\":\"local-test\""));
         assert!(output.contains("\"level\":\"info\""));
+        assert!(output.contains("\"timestamp\":"));
 
         #[cfg(unix)]
         {

@@ -1,3 +1,5 @@
+mod audio;
+mod cleanup;
 mod commands;
 mod db;
 mod error;
@@ -135,6 +137,12 @@ pub fn run() {
                     handle_external_url(&url);
                     tauri::webview::NewWindowResponse::Deny
                 })
+                .on_permission_request(|_, kind| match kind {
+                    tauri::webview::PermissionKind::Microphone => {
+                        tauri::webview::PermissionResponse::Allow
+                    }
+                    _ => tauri::webview::PermissionResponse::Default,
+                })
                 .build()?;
             Ok(())
         })
@@ -144,6 +152,7 @@ pub fn run() {
             commands::get_model_status,
             commands::prepare_model,
             commands::add_voice,
+            commands::add_recorded_voice,
             commands::delete_voice,
             commands::preview_voice,
             commands::generate,
@@ -152,6 +161,7 @@ pub fn run() {
             commands::copy_text,
             commands::pick_voice_file,
             commands::open_logs_folder,
+            commands::log_frontend,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

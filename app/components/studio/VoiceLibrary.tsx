@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { AddVoiceDialog } from "./AddVoiceDialog";
 import { claimAudioPlayback, releaseAudioPlayback } from "./audio-playback";
 import { PawPrint } from "./PetDecor";
+import type { RecordedAudio } from "./recorder";
 import { previewVoice, resolveAssetUrl } from "./tauri-bridge";
 import type { PresetVoice, Voice } from "./types";
 
@@ -20,6 +21,7 @@ interface VoiceLibraryProps {
   onVoiceNameChange: (name: string) => void;
   onPickVoiceFile: () => Promise<void>;
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => Promise<string | null>;
+  onSubmitRecording: (name: string, audio: RecordedAudio) => Promise<string | null>;
   onDeleteVoice: (voiceId: string) => Promise<void>;
   onPreviewError: (message: string) => void;
 }
@@ -85,6 +87,7 @@ export function VoiceLibrary({
   onVoiceNameChange,
   onPickVoiceFile,
   onSubmit,
+  onSubmitRecording,
   onDeleteVoice,
   onPreviewError,
 }: VoiceLibraryProps) {
@@ -209,6 +212,7 @@ export function VoiceLibrary({
           onVoiceNameChange={onVoiceNameChange}
           onPickVoiceFile={onPickVoiceFile}
           onSubmit={onSubmit}
+          onSubmitRecording={onSubmitRecording}
         />
       </div>
 

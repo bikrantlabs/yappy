@@ -118,6 +118,36 @@
   html {
     min-width: 320px;
     background: var(--background);
+    scrollbar-gutter: stable both-edges;
+    scrollbar-width: thin;
+    scrollbar-color: var(--peach-deep) var(--muted);
+  }
+
+  *::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--muted);
+    border-radius: 999px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    min-height: 36px;
+    border: 3px solid var(--muted);
+    border-radius: 999px;
+    background: var(--peach-deep);
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--coral);
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: var(--muted);
   }
 
   body {
@@ -175,7 +205,7 @@
 
 .voice-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: rgba(122, 90, 80, 0.45) transparent;
+  scrollbar-color: var(--peach-deep) transparent;
 }
 
 .voice-scrollbar::-webkit-scrollbar {
@@ -187,16 +217,15 @@
 }
 
 .voice-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(122, 90, 80, 0.45);
+  border: 2px solid transparent;
   border-radius: 999px;
+  background: var(--peach-deep);
+  background-clip: padding-box;
 }
 
-.dark .voice-scrollbar {
-  scrollbar-color: rgba(194, 166, 152, 0.35) transparent;
-}
-
-.dark .voice-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(194, 166, 152, 0.35);
+.voice-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--coral);
+  background-clip: padding-box;
 }
 
 @keyframes splash-glow {

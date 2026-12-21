@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invokeMock, convertFileSrcMock, listenMock } = vi.hoisted(() => ({
+const { invokeMock, convertFileSrcMock, listenMock, logClientEventMock } = vi.hoisted(() => ({
   invokeMock: vi.fn(),
   convertFileSrcMock: vi.fn((path: string) => `asset://${path}`),
   listenMock: vi.fn(),
+  logClientEventMock: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -15,7 +16,12 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: listenMock,
 }));
 
+vi.mock("../../app/components/studio/client-logger", () => ({
+  logClientEvent: logClientEventMock,
+}));
+
 import {
+  addRecordedVoice,
   addVoice,
   copyText,
   deleteGeneration,
@@ -37,6 +43,7 @@ beforeEach(() => {
   invokeMock.mockReset();
   convertFileSrcMock.mockClear();
   listenMock.mockReset();
+  logClientEventMock.mockReset();
   vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
 });
 
@@ -174,6 +181,43 @@ describe("Tauri studio bridge", () => {
     const listener = listenMock.mock.calls[0][1] as (event: { payload: typeof status }) => void;
     listener({ payload: { ...status, state: "ready" } });
     expect(handler).toHaveBeenCalledWith({ ...status, state: "ready" });
+  });
+
+  it("sends recorded voice samples as a raw IPC body with name and sample-rate headers", async () => {
+    const samples = new Float32Array([0, 0.5, -0.25]);
+    invokeMock.mockResolvedValueOnce({ id: "voice-rec", name: "Evening host", createdAt: 12 });
+    await expect(addRecordedVoice("Evening host & friends", samples, 48_000)).resolves.toEqual({
+      id: "voice-rec",
+      name: "Evening host",
+      createdAt: 12,
+    });
+    expect(invokeMock).toHaveBeenLastCalledWith(
+      "add_recorded_voice",
+      expect.any(Uint8Array),
+      {
+        headers: {
+          "x-voice-name": encodeURIComponent("Evening host & friends"),
+          "x-sample-rate": "48000",
+        },
+      },
+    );
+    const payload = invokeMock.mock.calls[0][1] as Uint8Array;
+    expect(Array.from(payload)).toEqual(Array.from(new Uint8Array(samples.buffer)));
+    expect(payload.byteLength).toBe(samples.byteLength);
+
+    invokeMock.mockRejectedValueOnce({
+      code: "invalid_input",
+      message: "Record at least 10 seconds of audio.",
+    });
+    await expect(addRecordedVoice("Short", samples, 48_000)).rejects.toThrow(
+      "Record at least 10 seconds of audio.",
+    );
+    expect(logClientEventMock).toHaveBeenCalledWith(
+      "error",
+      "frontend_command_failed",
+      expect.objectContaining({ command: "add_recorded_voice", error: "Record at least 10 seconds of audio." }),
+      "Record at least 10 seconds of audio.",
+    );
   });
 
   it("normalizes command errors into readable Error messages", async () => {
