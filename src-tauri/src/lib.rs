@@ -1,5 +1,7 @@
 #[allow(dead_code)]
 mod audio;
+#[allow(dead_code)]
+mod cleanup;
 mod commands;
 mod db;
 mod error;
