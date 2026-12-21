@@ -704,7 +704,8 @@ impl ModelManager {
         initial_stage: ModelStage,
     ) -> Result<(), String> {
         self.set_stage(initial_stage);
-        let mut child = Command::new(&self.cli_path)
+        let mut command = Command::new(&self.cli_path);
+        command
             .args(args)
             .envs(
                 env.iter()
@@ -712,7 +713,9 @@ impl ModelManager {
             )
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(Stdio::piped());
+        crate::runner::configure_background_command(&mut command);
+        let mut child = command
             .spawn()
             .map_err(|error| format!("Could not start the speech engine: {error}"))?;
 
@@ -1166,6 +1169,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     fn write_fake_cli(directory: &Path) -> PathBuf {
         let script = directory.join("fake-speech-engine");
         fs::write(
@@ -1195,11 +1199,47 @@ exit 1
 "#,
         )
         .expect("script");
-        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).expect("chmod");
         }
+        script
+    }
+
+    #[cfg(windows)]
+    fn write_fake_cli(directory: &Path) -> PathBuf {
+        let script = directory.join("fake-speech-engine.cmd");
+        let contents = r#"@echo off
+setlocal
+set "cmd=%~1"
+shift
+if "%cmd%"=="generate" goto generate
+if "%cmd%"=="export-voice" goto export
+exit /b 1
+
+:generate
+:genloop
+if "%~1"=="" goto genend
+if "%~1"=="--output-path" goto genout
+shift
+goto genloop
+:genout
+echo audio>"%~2"
+shift
+shift
+goto genloop
+:genend
+echo INFO: Loading tokenizers json from test
+echo INFO: Prompting text took 1 ms
+exit /b 0
+
+:export
+echo tensor>"%~2"
+echo INFO: Encoding audio prompt took 1 ms
+exit /b 0
+"#
+        .replace('\n', "\r\n");
+        fs::write(&script, contents).expect("script");
         script
     }
 

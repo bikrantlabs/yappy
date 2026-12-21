@@ -4,7 +4,7 @@
 
 **Architecture:** Tauri v2 shell + Rust backend + the existing React UI compiled to a static Next.js export. The webview talks to Rust through typed `invoke` commands; generated audio is served through Tauri's asset protocol. Data stays in `~/.yappy`.
 
-**Status:** Phases 0–4.6 complete (spike, Rust core, TTS and voices, frontend bridge, desktop polish and macOS installer, first-run model bundle download and setup splash, public releases). Phase 5 (Windows) is next.
+**Status:** Phases 0–4.6 complete (spike, Rust core, TTS and voices, frontend bridge, desktop polish and macOS installer, first-run model bundle download and setup splash, public releases). Phase 5 Windows compatibility is implemented; on-device Windows verification and publishing the Windows installer are next.
 
 ---
 
@@ -21,8 +21,8 @@
 ## Current State
 
 - `main` is clean and includes the home redesign, voice previews/caching, deletion, advanced controls (temperature + noise clamp with per-control reset), inline latest audio, header history drawer, flight animation, and favicons.
-- Checks: `pnpm test` (35 tests), `pnpm lint`, `pnpm exec tsc --noEmit` all pass.
-- Rust checks: `cargo test --manifest-path src-tauri/Cargo.toml` (65 tests) passes.
+- Checks: `pnpm test` (37 tests), `pnpm lint`, `pnpm exec tsc --noEmit` all pass.
+- Rust checks: `cargo test --manifest-path src-tauri/Cargo.toml` (69 tests) passes.
 - Rust 1.100.1 with `aarch64-apple-darwin` installed.
 - Node 24 and pnpm 12 are available for builds.
 
@@ -179,10 +179,13 @@ app/api/*                                   (removed)
 
 ## Phase 5 — Windows
 
-- Add the Windows speech engine binary and target-specific resource layout.
-- Tauri NSIS/MSI build; WebView2 bootstrapper if needed.
-- Verify paths, stderr handling, SQLite, audio, and installer on Windows.
-- Document Defender/SmartScreen behavior.
+- [x] Target-specific resource layout (`tauri.macos.conf.json` / `tauri.windows.conf.json`) and Windows `pocket-tts.exe` resolution.
+- [ ] Drop `bin/pocket-tts.exe` on the Windows build machine.
+- [x] Tauri NSIS/MSI build; WebView2 bootstrapper if needed.
+- [ ] Verify paths, stderr handling, SQLite, audio, and installer on Windows.
+- [x] Document Defender/SmartScreen behavior.
+
+Windows compatibility implemented: `USERPROFILE` home/data path fallback, Windows clipboard (UTF-8 via PowerShell) and `open_target` quoting, Windows-compatible test fake engine, and platform-specific Tauri bundle configs. The Windows installer is built with `pnpm tauri build` on Windows and is not published yet.
 
 ## Phase 6 — Release Hygiene
 

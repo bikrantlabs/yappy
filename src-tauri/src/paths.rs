@@ -5,7 +5,23 @@ use std::path::{Component, Path, PathBuf};
 use crate::error::AppError;
 
 pub fn data_dir() -> PathBuf {
-    resolve_data_dir(std::env::var_os("YAPPY_DATA_DIR"), std::env::var_os("HOME"))
+    resolve_data_dir(
+        std::env::var_os("YAPPY_DATA_DIR"),
+        resolve_home_dir(std::env::var_os("USERPROFILE"), std::env::var_os("HOME")),
+    )
+}
+
+pub fn resolve_home_dir(userprofile: Option<OsString>, home: Option<OsString>) -> Option<OsString> {
+    let non_empty = |value: Option<OsString>| value.filter(|value| !value.is_empty());
+    #[cfg(windows)]
+    {
+        non_empty(userprofile).or_else(|| non_empty(home))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = userprofile;
+        non_empty(home)
+    }
 }
 
 pub fn resolve_data_dir(override_dir: Option<OsString>, home: Option<OsString>) -> PathBuf {
@@ -51,7 +67,7 @@ pub fn legacy_hub_dir() -> Option<PathBuf> {
         std::env::var_os("HF_HUB_CACHE"),
         std::env::var_os("HUGGINGFACE_HUB_CACHE"),
         std::env::var_os("XDG_CACHE_HOME"),
-        std::env::var_os("HOME"),
+        resolve_home_dir(std::env::var_os("USERPROFILE"), std::env::var_os("HOME")),
     )
 }
 
@@ -186,6 +202,43 @@ pub fn set_private_file_permissions(path: &Path) -> Result<(), AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn prefers_userprofile_for_home_on_windows() {
+        let profile = OsString::from(r"C:\Users\tester");
+        let home = OsString::from(r"C:\legacy");
+        assert_eq!(
+            resolve_home_dir(Some(profile.clone()), Some(home.clone())),
+            Some(profile)
+        );
+        assert_eq!(
+            resolve_home_dir(None, Some(home.clone())),
+            Some(home.clone())
+        );
+        assert_eq!(
+            resolve_home_dir(Some(OsString::from("")), Some(home.clone())),
+            Some(home)
+        );
+        assert_eq!(resolve_home_dir(None, None), None);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn uses_home_on_unix() {
+        assert_eq!(
+            resolve_home_dir(
+                Some(OsString::from(r"C:\ignored")),
+                Some(OsString::from("/Users/tester"))
+            ),
+            Some(OsString::from("/Users/tester"))
+        );
+        assert_eq!(
+            resolve_home_dir(None, Some(OsString::from("/Users/tester"))),
+            Some(OsString::from("/Users/tester"))
+        );
+        assert_eq!(resolve_home_dir(None, None), None);
+    }
 
     #[test]
     fn resolves_default_and_override_data_dir() {
