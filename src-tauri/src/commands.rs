@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::error::AppError;
 use crate::models::{ModelManager, ModelStatus};
 use crate::service::{GenerateInput, TtsService};
-use crate::{db, logger, paths, presets};
+use crate::{audio, db, logger, paths, presets};
 
 pub struct TtsRuntime {
     data_dir: PathBuf,
@@ -102,6 +102,40 @@ pub fn add_voice(
         .add_voice(&name, Path::new(&source_path))
         .map_err(|error| report_failure("api_request_failed", error))?;
     logger::info("voice_saved", None, &[("voiceId", json!(voice.id))]);
+    Ok(voice)
+}
+
+#[tauri::command(async)]
+pub fn add_recorded_voice(
+    state: tauri::State<'_, TtsRuntime>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<db::VoiceDto, AppError> {
+    state
+        .ensure_model_ready()
+        .map_err(|error| report_failure("model_not_ready", error))?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(report_failure(
+            "api_request_failed",
+            AppError::invalid_input("Could not read the recording."),
+        ));
+    };
+    let (name, sample_rate) = parse_recording_headers(request.headers())
+        .map_err(|error| report_failure("api_request_failed", error))?;
+    let samples = audio::samples_from_le_bytes(bytes).map_err(|_| {
+        report_failure(
+            "api_request_failed",
+            AppError::invalid_input("Could not read the recording."),
+        )
+    })?;
+    let voice = state
+        .service()
+        .add_recorded_voice(&name, &samples, sample_rate)
+        .map_err(|error| report_failure("api_request_failed", error))?;
+    logger::info(
+        "voice_saved",
+        None,
+        &[("voiceId", json!(voice.id)), ("source", json!("recording"))],
+    );
     Ok(voice)
 }
 
@@ -260,6 +294,50 @@ pub async fn pick_voice_file() -> Result<Option<String>, AppError> {
     Ok(file.map(|handle| handle.path().to_string_lossy().into_owned()))
 }
 
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode_utf8(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            if index + 2 >= bytes.len() {
+                return None;
+            }
+            let high = hex_value(bytes[index + 1])?;
+            let low = hex_value(bytes[index + 2])?;
+            decoded.push((high << 4) | low);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).ok()
+}
+
+fn parse_recording_headers(headers: &tauri::http::HeaderMap) -> Result<(String, u32), AppError> {
+    let name = headers
+        .get("x-voice-name")
+        .and_then(|value| value.to_str().ok())
+        .and_then(percent_decode_utf8)
+        .ok_or_else(|| AppError::invalid_input("Could not read the recording."))?;
+    let sample_rate = headers
+        .get("x-sample-rate")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u32>().ok())
+        .ok_or_else(|| AppError::invalid_input("Could not read the recording."))?;
+    Ok((name, sample_rate))
+}
+
 fn copy_to_clipboard(text: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let (program, args): (&str, &[&str]) = ("pbcopy", &[]);
@@ -322,6 +400,62 @@ pub fn open_target(target: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn percent_decodes_recording_names() {
+        assert_eq!(
+            percent_decode_utf8("My%20voice").as_deref(),
+            Some("My voice")
+        );
+        assert_eq!(percent_decode_utf8("Caf%C3%A9").as_deref(), Some("Café"));
+        assert_eq!(
+            percent_decode_utf8("Plain name").as_deref(),
+            Some("Plain name")
+        );
+        assert_eq!(percent_decode_utf8("Bad%2"), None);
+        assert_eq!(percent_decode_utf8("Bad%ZZ"), None);
+        assert_eq!(percent_decode_utf8("%FF"), None);
+    }
+
+    #[test]
+    fn parses_recording_headers() {
+        let mut headers = tauri::http::HeaderMap::new();
+        headers.insert(
+            "x-voice-name",
+            tauri::http::HeaderValue::from_static("Evening%20host"),
+        );
+        headers.insert(
+            "x-sample-rate",
+            tauri::http::HeaderValue::from_static("48000"),
+        );
+        let (name, rate) = parse_recording_headers(&headers).expect("headers");
+        assert_eq!(name, "Evening host");
+        assert_eq!(rate, 48_000);
+
+        let empty = tauri::http::HeaderMap::new();
+        let error = parse_recording_headers(&empty).expect_err("missing name");
+        assert_eq!(error.message, "Could not read the recording.");
+
+        let mut missing_rate = tauri::http::HeaderMap::new();
+        missing_rate.insert(
+            "x-voice-name",
+            tauri::http::HeaderValue::from_static("Voice"),
+        );
+        let error = parse_recording_headers(&missing_rate).expect_err("missing rate");
+        assert_eq!(error.message, "Could not read the recording.");
+
+        let mut bad_rate = tauri::http::HeaderMap::new();
+        bad_rate.insert(
+            "x-voice-name",
+            tauri::http::HeaderValue::from_static("Voice"),
+        );
+        bad_rate.insert(
+            "x-sample-rate",
+            tauri::http::HeaderValue::from_static("fast"),
+        );
+        let error = parse_recording_headers(&bad_rate).expect_err("bad rate");
+        assert_eq!(error.message, "Could not read the recording.");
+    }
 
     #[test]
     fn asset_protocol_scope_is_limited_to_outputs_and_previews() {

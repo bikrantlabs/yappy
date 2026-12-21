@@ -1,4 +1,3 @@
-#[allow(dead_code)]
 mod audio;
 mod cleanup;
 mod commands;
@@ -147,6 +146,7 @@ pub fn run() {
             commands::get_model_status,
             commands::prepare_model,
             commands::add_voice,
+            commands::add_recorded_voice,
             commands::delete_voice,
             commands::preview_voice,
             commands::generate,
