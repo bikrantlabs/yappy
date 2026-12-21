@@ -179,11 +179,11 @@ app/api/*                                   (removed)
 
 ## Phase 4.7 — In-App Voice Recording and Voice Cleanup Pipeline
 
-- [ ] Record a voice in the Add Voice dialog (microphone permission on macOS/Windows) and save it as `source.wav`.
-- [ ] Normalize both recordings and uploaded WAV/MP3 files to mono 48 kHz 16-bit PCM WAV via `symphonia` + `rubato` + `hound`.
-- [ ] Add a `VoiceCleanup` stage before saving (no-op placeholder now; neural cleanup/noise suppression is a later step).
-- [ ] Uploaded files that fail to decode/normalize still save as before and skip cleanup.
-- [ ] Tests for decoding (WAV/MP3), resampling, WAV encoding, validation, cleanup stage, service pipeline, raw IPC command, and frontend bridge/recorder helpers.
+- [x] Record a voice in the Add Voice dialog (microphone permission on macOS/Windows) and save it as `source.wav`.
+- [x] Normalize both recordings and uploaded WAV/MP3 files to mono 48 kHz 16-bit PCM WAV via `symphonia` + `rubato` + `hound`.
+- [x] Add a `VoiceCleanup` stage before saving (no-op placeholder now; neural cleanup/noise suppression is a later step).
+- [x] Uploaded files that fail to decode/normalize still save as before and skip cleanup.
+- [x] Tests for decoding (WAV/MP3), resampling, WAV encoding, validation, cleanup stage, service pipeline, raw IPC command, and frontend bridge/recorder helpers.
 - [ ] Verify microphone permission and recording manually on macOS; Windows microphone permission remains pending until tested on Windows.
 
 ## Phase 5 — Windows
